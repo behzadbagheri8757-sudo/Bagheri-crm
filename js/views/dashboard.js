@@ -19,17 +19,7 @@
 
   function money(v) { return toman(Math.round(Number(v) || 0)) + ' ت'; }
 
-  function deltaHtml(pct) {
-    if (pct === null || pct === undefined || !isFinite(pct)) return '<span class="kpi-delta flat">بدون مقایسه</span>';
-    const n = Math.round(pct * 10) / 10;
-    if (n > 0) return '<span class="kpi-delta up">↑ ' + esc(String(n).replace('-', '')) + '٪</span> <span>نسبت به بازه مشابه</span>';
-    if (n < 0) return '<span class="kpi-delta down">↓ ' + esc(String(Math.abs(n))) + '٪</span> <span>نسبت به بازه مشابه</span>';
-    return '<span class="kpi-delta flat">۰٪</span> <span>بدون تغییر</span>';
-  }
 
-  function dashTile(href, ico, title, sub) {
-    return '<a class="dash-tile" href="' + href + '"><span class="dash-ico">' + ico + '</span><span class="dash-title">' + title + '</span>' + (sub ? '<span class="dash-sub">' + sub + '</span>' : '') + '</a>';
-  }
 
   /* Quick Actions: opens a tiny customer picker, then delegates to the existing
      global add-* functions (openAddInvoice/openAddTransaction/openAddVisit).
@@ -316,7 +306,7 @@
         ? (getPendingWatchFollowUps() || []).filter(function (o) {
             // همان قاعده‌ی صفحه‌ی هشدارها: مشتری غیرفعال شمرده نمی‌شود
             var cu = (data.customers || []).find(function (x) { return x && x.id === o.customerId; });
-            return !!cu && cu.active !== false;
+            return isTrackedCustomer(cu);
           }).length
         : 0;
     } catch (e3) {}
@@ -508,29 +498,17 @@
 
     const progressClass = pct > 0 ? ' has-progress' : '';
 
-    /* Progress ring — pure SVG, 270° gauge opening at the bottom, thick rounded arc.
-       Fills from the right edge counter-clockwise so it reads like RTL text.
-       Presentation only: the value comes from the same `pct` as before. */
-    function ringSvg(p) {
-      const cx = 60, cy = 60, r = 46;
-      function pt(deg) {
-        const a = deg * Math.PI / 180;
-        return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
-      }
-      function f(n) { return n.toFixed(2); }
-      const s0 = pt(45), e0 = pt(135);
-      const trackPath = 'M ' + f(s0[0]) + ' ' + f(s0[1]) + ' A ' + r + ' ' + r + ' 0 1 0 ' + f(e0[0]) + ' ' + f(e0[1]);
-      let fill = '';
-      if (p > 0) {
-        const sweep = 270 * Math.min(100, p) / 100;
-        const en = pt(45 - sweep);
-        fill = '<path class="bp-ring-fill" d="M ' + f(s0[0]) + ' ' + f(s0[1]) + ' A ' + r + ' ' + r + ' 0 ' + (sweep > 180 ? 1 : 0) + ' 0 ' + f(en[0]) + ' ' + f(en[1]) + '" fill="none" stroke="url(#bp-ring-grad)" stroke-width="13" stroke-linecap="round"/>';
-      }
-      return '<svg class="bp-ring-svg" viewBox="0 0 120 120" aria-hidden="true" focusable="false">' +
-        '<defs><linearGradient id="bp-ring-grad" gradientUnits="userSpaceOnUse" x1="108" y1="60" x2="12" y2="60"><stop class="bp-ring-g0" offset="0"/><stop class="bp-ring-g1" offset="1"/></linearGradient></defs>' +
-        '<path class="bp-ring-track" d="' + trackPath + '" fill="none" stroke-width="13" stroke-linecap="round"/>' +
-        fill +
-      '</svg>';
+    /* Progress capsule — a glass capsule with a green liquid that fills from the right (RTL).
+       Presentation only: the value comes from the same `pct` as before; the fill is capped at 100%. */
+    function capsuleHtml(p) {
+      var fill = Math.max(0, Math.min(100, p));
+      return '<div class="bp-target-capsule" role="progressbar" aria-label="پیشرفت فروش ماه ' + enToFaDigits(String(p)) + ' درصد" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(fill) + '">' +
+        '<span class="bp-cap-liquid" style="--fill:' + fill + '%">' +
+          '<svg class="bp-cap-wave" viewBox="0 0 240 20" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 10 Q30 2 60 10 T120 10 T180 10 T240 10 V20 H0 Z"/></svg>' +
+          '<i class="bp-cap-bubble b1"></i><i class="bp-cap-bubble b2"></i><i class="bp-cap-bubble b3"></i>' +
+        '</span>' +
+      '</div>' +
+      '';
     }
 
     return '<div class="bp-target-strip ' + (done ? 'is-done' : 'is-' + status.cls) + progressClass + '">' +
@@ -539,13 +517,13 @@
         '<span class="bp-target-strip-status">' + (done ? '✓ رسید' : status.icon + ' ' + status.text) + '</span>' +
       '</div>' +
       '<div class="bp-target-strip-body">' +
-        '<div class="bp-target-ring" role="img" aria-label="پیشرفت هدف ' + enToFaDigits(String(pct)) + ' درصد">' +
-          ringSvg(pct) +
-          '<span class="bp-target-ring-pct"><strong>' + enToFaDigits(String(pct)) + '</strong><em>٪</em></span>' +
+        '<div class="bp-target-meta">' +
+          '<span class="bp-target-meta-sales"><strong class="bp-target-strip-current">' + compactMoney(sales) + '</strong><span class="bp-target-strip-target"> / ' + compactMoney(target) + '</span> <small>تومان</small></span>' +
+          '<span class="bp-target-meta-pct"><strong>' + enToFaDigits(String(pct)) + '</strong><em>٪</em></span>' +
+          (done ? '<span class="bp-target-strip-congrats">آفرین!</span>' : '<span class="bp-target-meta-need">نیاز روزانه <strong>' + compactMoney(requiredDaily) + '</strong> ت</span>') +
         '</div>' +
-        '<div class="bp-target-strip-info">' +
-          '<span class="bp-target-strip-sales"><strong class="bp-target-strip-current">' + compactMoney(sales) + '</strong><span class="bp-target-strip-target"> / ' + compactMoney(target) + '</span> <small>تومان</small></span>' +
-          (done ? '<span class="bp-target-strip-congrats">آفرین!</span>' : '<span class="bp-target-strip-need">نیاز روزانه <strong>' + compactMoney(requiredDaily) + '</strong> ت</span>') +
+        '<div class="bp-target-capsule-row">' + capsuleHtml(pct) + '</div>' +
+        '<div class="bp-target-foot">' +
           (!done && daysLeft > 0 ? '<span class="bp-target-strip-days">' + enToFaDigits(String(daysLeft)) + ' روز مانده</span>' : '') +
         '</div>' +
       '</div>' +
@@ -625,6 +603,7 @@
       '<div class="dashboard-shell">' +
       '<div class="dashboard-eyebrow">مرکز فرماندهی روزانه</div>' +
       alertBar +
+      commitmentsGroupHtml() +
       todaySnapshot +
       targetHtml(metrics) +
 
@@ -655,12 +634,90 @@
     bindActionQueueToggle(root);
     bindQuickActions(root);
     bindAttentionLink(root, ctx);
+    if (typeof PromiseUI !== 'undefined') PromiseUI.bindDashboard(root);
+    if (typeof DeliveryUI !== 'undefined') DeliveryUI.bindDashboard(root);
+    if (typeof VisitPlanUI !== 'undefined') VisitPlanUI.bindDashboard(root);
+  }
+
+  /* Dashboard sub-pages: #/dashboard?section=… Renderers are registered here as each
+     section is moved out of the home screen. Unknown sections fall back to home. */
+  var DASH_SECTION_TITLES = {};
+  function sectionTitle(section) { return DASH_SECTION_TITLES[section] || ''; }
+
+  /* Dashboard: two tappable cards (وعده‌های پرداخت / قول‌های تحویل) with the total open count.
+     Tapping one opens the commitments page with that tab selected. Visit plans keep their own block. */
+  function commitmentCountHtml(n) { return enToFaDigits(String(n)); }
+  function commitmentCard(tab, label, n) {
+    return '<a class="cm-card" href="#/dashboard?section=commitments&tab=' + tab + '">' +
+      '<span class="cm-card-count">' + commitmentCountHtml(n) + '</span>' +
+      '<span class="cm-card-label">' + label + '<span class="cm-card-chev" aria-hidden="true">›</span></span>' +
+      '</a>';
+  }
+  function openPaymentCount() {
+    return typeof PaymentPromises !== 'undefined' ? PaymentPromises.pendingList().length : 0;
+  }
+  function openDeliveryCount() {
+    return typeof DeliveryPromises !== 'undefined' ? DeliveryPromises.pendingAll().length : 0;
+  }
+  function commitmentsGroupHtml() {
+    var visit = typeof VisitPlanUI !== 'undefined' ? (VisitPlanUI.dashboardHtml() || '') : '';
+    return '<div class="dashboard-block-head"><div class="dash-section-label"><span>تعهدات و پیگیری‌ها</span></div></div>' +
+      '<section class="dash-commitments">' +
+      '<div class="cm-cards">' +
+        commitmentCard('payment', 'وعده‌های پرداخت', openPaymentCount()) +
+        commitmentCard('delivery', 'قول‌های تحویل', openDeliveryCount()) +
+      '</div>' +
+      visit +
+      '</section>';
+  }
+
+  /* Commitments page: #/dashboard?section=commitments[&tab=payment|delivery].
+     Two segments switch between payment promises and delivery promises in place. */
+  function renderCommitmentsPage(root, tab) {
+    var active = tab === 'delivery' ? 'delivery' : 'payment';
+    root.innerHTML = '<div class="dashboard-shell dash-push">' +
+      '<div class="segmented-control cm-seg" id="cm-seg">' +
+        '<button type="button" class="chip' + (active === 'payment' ? ' active' : '') + '" data-cm="payment">وعده‌های پرداخت</button>' +
+        '<button type="button" class="chip' + (active === 'delivery' ? ' active' : '') + '" data-cm="delivery">قول‌های تحویل</button>' +
+      '</div>' +
+      '<div id="cm-body"></div>' +
+      '</div>';
+
+    function show(which) {
+      var body = root.querySelector('#cm-body');
+      if (!body) return;
+      var isPay = which === 'payment';
+      var html = isPay
+        ? (typeof PromiseUI !== 'undefined' ? PromiseUI.allListHtml() : '')
+        : (typeof DeliveryUI !== 'undefined' ? DeliveryUI.allListHtml() : '');
+      var n = isPay ? openPaymentCount() : openDeliveryCount();
+      body.innerHTML = n
+        ? '<div class="lp-summary-row"><div class="lp-summary"><span class="lp-count">' + commitmentCountHtml(n) + ' مورد باز</span></div></div>' + html
+        : '<div class="cm-empty">تعهدی وجود ندارد.</div>';
+      if (isPay && typeof PromiseUI !== 'undefined') PromiseUI.bindDashboard(body);
+      if (!isPay && typeof DeliveryUI !== 'undefined') DeliveryUI.bindDashboard(body);
+      root.querySelectorAll('#cm-seg [data-cm]').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-cm') === which);
+      });
+    }
+
+    root.querySelectorAll('#cm-seg [data-cm]').forEach(function (b) {
+      b.addEventListener('click', function () { show(b.getAttribute('data-cm')); });
+    });
+    show(active);
   }
 
   function mount(root, params) {
     if (!root) return function () {};
     const nav = document.getElementById('nav');
     if (nav) nav.style.display = 'none';
+    var section = params && params.section ? String(params.section) : null;
+    if (section === 'commitments') {
+      if (typeof setHeaderTitle === 'function') setHeaderTitle('تعهدات و پیگیری‌ها', {});
+      renderCommitmentsPage(root, params && params.tab ? String(params.tab) : 'payment');
+      return function () {};
+    }
+    if (section && typeof setHeaderTitle === 'function' && sectionTitle(section)) setHeaderTitle(sectionTitle(section), {});
     let cancelled = false;
     let refreshToken = null;
     const isStale = function () { return cancelled; };

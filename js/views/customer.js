@@ -44,6 +44,7 @@
   }
 
   let currentCustomerId = null;
+  let currentSection = null; // push sub-page: 'invoices' | 'payments' | 'checks' | 'visits' | null
   let rootEl = null;
   function customersHref() {
     return '#/customers';
@@ -180,10 +181,6 @@
     other: 'سایر'
   };
 
-  function rejectionReasonLabel(code) {
-    if (!code) return '—';
-    return REJECTION_REASON_LABELS[code] || String(code);
-  }
 
   /**
    * Build rejection insights for ONE customer from offeredProductStats.
@@ -340,9 +337,9 @@
           esc(P ? P.n0(it.rejectedCount) : String(it.rejectedCount)) + ' بار رد شده</span></div>';
     }).join('');
 
-    return '<details class="customer-rejection-details">' +
-      '<summary class="customer-behavior-summary">کالاهای ردشده توسط مشتری (' + esc(P ? P.n0(items.length) : String(items.length)) + ')</summary>' +
-      '<div class="dash-activity customer-rejection-list">' + rows + '</div></details>';
+    return '<div class="customer-rejection-section" data-section="rejections">' +
+      '<h3 class="sub-title">کالاهای ردشده توسط مشتری (' + esc(P ? P.n0(items.length) : String(items.length)) + ')</h3>' +
+      '<div class="dash-activity customer-rejection-list">' + rows + '</div></div>';
   }
 
   /* ============================================================
@@ -584,78 +581,77 @@
       '<div class="bp-focus-head">الان مهم است</div>' +
       '<div class="bp-focus-list">' + topics.map(function (t) {
         var tap = !!t.occId;
-        return '<div class="bp-topic' + (tap ? ' is-tap' : '') + '"' + (tap ? ' data-watch-occ="' + esc(t.occId) + '" role="button" tabindex="0"' : '') + '>' +
+        var open = tap ? '<a class="bp-topic is-tap" href="#/watch?id=' + encodeURIComponent(t.occId) + '&fromCustomer=' + encodeURIComponent(cid) + '" style="text-decoration:none;color:inherit;">' : '<div class="bp-topic">';
+        var close = tap ? '</a>' : '</div>';
+        return open +
           '<span class="bp-topic-dot is-' + esc(t.level || 'low') + '" aria-hidden="true"></span>' +
           '<div class="bp-topic-main">' +
             '<div class="bp-topic-title">' + esc(t.title) + (t.lowConf ? ' <span class="bp-topic-flag">اطمینان پایین</span>' : '') + '</div>' +
             (t.text ? '<div class="bp-topic-text">' + esc(t.text) + '</div>' : '') +
           '</div>' +
           (tap ? '<span class="bp-topic-chev" aria-hidden="true">›</span>' : '') +
-        '</div>';
+        close;
       }).join('') + '</div></div>';
     return result;
   }
 
   /* ---- Level 2: full list of confirmed signals + early warnings, collapsed by default. ---- */
-  function intelligenceWatchHtml(cid, ctx, wd) {
+  /* Watch list: the main-page row only. The section body is watchSectionHtml(). */
+  function watchOpenAndConfirmed(cid, ctx, wd) {
     wd = wd || loadWatchData(cid, ctx);
-    var P = global.BagheriPresent;
-    var activeConfirmed = wd.activeConfirmed, occs = wd.occs;
-    if (!occs.length && !activeConfirmed.length) return '';
+    return {
+      open: wd.occs || [],               // lifecycle status === 'active'
+      confirmed: wd.activeConfirmed || []
+    };
+  }
 
+  function intelligenceWatchHtml(cid, ctx, wd) {
+    var P = global.BagheriPresent;
+    var g = watchOpenAndConfirmed(cid, ctx, wd);
+    var total = g.open.length + g.confirmed.length;
+    if (!total) return '';
+    return '<a class="cd-push-row" href="#/customer?id=' + encodeURIComponent(cid) + '&section=watches">' +
+      '<span class="cd-push-label">هشدارها</span>' +
+      '<span class="cd-push-meta">' + esc(P ? P.n0(total) : String(total)) + '</span>' +
+      '<svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>';
+  }
+
+  /* Push body for section=watches. Always returns a details node, even when nothing is
+     active, so the push page shows an empty state instead of the whole customer page. */
+  function watchSectionHtml(cid, ctx, wd) {
+    var P = global.BagheriPresent;
+    var g = watchOpenAndConfirmed(cid, ctx, wd);
+    var head = '<details class="cd-history-details" data-section="watches">' +
+      '<summary class="customer-behavior-summary">هشدارها</summary>';
+    if (!g.open.length && !g.confirmed.length) {
+      return head + '<div class="empty" style="padding:12px 0;">هشدار فعالی برای این مشتری نیست.</div></details>';
+    }
     var confirmedHtml = '';
-    if (activeConfirmed.length) {
-      var crows = activeConfirmed.map(function (sg) {
-        /* فقط سیگنال‌هایی که واقعاً خبر خوب‌اند سبز می‌شوند. type==='opportunity'
-           به‌تنهایی کافی نیست: «مدت زیادی ویزیت نشده» و (در حالت بازطبقه‌بندی)
-           «کالای کلیدی خریده نشده/افت سبد» هم opportunity هستند ولی خبر خوب نیستند. */
+    if (g.confirmed.length) {
+      var crows = g.confirmed.map(function (sg) {
         var isGood = sg.type === 'opportunity' && POSITIVE_SIGNAL_CATEGORIES.indexOf(sg.category) !== -1;
         var cls = isGood ? 'watch-level-opportunity' : levelClass(sg.severity);
         var lbl = isGood ? 'فرصت' : levelLabel(sg.severity);
         return '<div class="watch-confirmed-row">' +
           '<span class="bp-conf-text">' + (sg.productName ? '<strong>' + esc(sg.productName) + '</strong> — ' : '') + esc(sg.reason || '') + '</span>' +
-          '<span class="watch-level-label ' + cls + '">' + esc(lbl) + '</span>' +
-          '</div>';
+          '<span class="watch-level-label ' + cls + '">' + esc(lbl) + '</span></div>';
       }).join('');
-      confirmedHtml = '<div class="card wide watch-confirmed-card">' +
-        '<div class="label">تأییدشده</div>' +
+      confirmedHtml = '<div class="card wide watch-confirmed-card"><div class="label">تأییدشده</div>' +
         '<div class="watch-confirmed-list">' + crows + '</div></div>';
     }
-
-    var watchHtml = '';
-    if (occs.length) {
-      var wrows = occs.map(function (o) {
-        var sentence = P ? P.watchSentence(o) : (o.generatedReason || '');
-        var reviewed = !!o.reason;
-        var reasonBit = '';
-        if (reviewed && o.reason) {
-          var rlabel = (typeof watchReasonLabel === 'function') ? watchReasonLabel(o.reason.code) : (o.reason.code || '');
-          reasonBit = '<div class="bp-row-note">علت ثبت‌شده: ' + esc(rlabel) + (o.reason.comment ? (' — ' + esc(o.reason.comment)) : '') + '</div>';
-        }
-        var clickable = o.id ? (' data-watch-occ="' + esc(o.id) + '" role="button" tabindex="0"') : '';
-        return '<div class="watch-occ-item">' +
-          '<div class="watch-occ-row bp-occ"' + clickable + '>' +
-            '<div class="bp-occ-main">' +
-              '<div class="bp-row-title">' + esc(watchTitleText(o)) + '</div>' +
-              (sentence ? '<div class="bp-row-text">' + esc(sentence) + '</div>' : '') +
-              reasonBit +
-            '</div>' +
-            '<div class="bp-occ-side"><span class="watch-level-label ' + levelClass(o.level) + '">' + esc(levelLabel(o.level)) + '</span>' +
-              (reviewed ? '<span class="watch-reviewed">بررسی شده</span>' : '') + '</div>' +
-          '</div>' +
-          (P ? P.detailsHtml(P.watchDetailLines(o)) : '') +
-        '</div>';
-      }).join('');
-      watchHtml = '<div class="card wide watch-lifecycle-card" id="watch-lifecycle-card">' +
-        '<div class="label">هشدارهای زودهنگام</div>' +
-        '<div class="report-note watch-note">برای ثبت پاسخ، روی هر مورد بزنید.</div>' +
-        '<div class="watch-occ-list">' + wrows + '</div></div>';
-    }
-
-    var total = occs.length + activeConfirmed.length;
-    return '<details class="customer-watch-details">' +
-      '<summary class="customer-behavior-summary">همه نشانه‌ها و هشدارها (' + esc(P ? P.n0(total) : String(total)) + ')</summary>' +
-      '<div class="customer-detail-watch-body">' + confirmedHtml + watchHtml + '</div></details>';
+    var orows = g.open.map(function (o) {
+      var sentence = P ? P.watchSentence(o) : (o.generatedReason || '');
+      var reviewedBadge = o.reason ? '<span class="sub">بررسی شده</span>' : '';
+      var inner = '<span class="name">' + esc(watchTitleText(o)) +
+        (sentence ? '<span class="sub">' + esc(sentence) + '</span>' : '') + reviewedBadge + '</span>' +
+        '<span class="filler"></span>' +
+        '<span class="amount"><span class="watch-level-label ' + levelClass(o.level) + '">' + esc(levelLabel(o.level)) + '</span></span>';
+      if (!o.id) return '<div class="ledger-row">' + inner + '</div>';
+      return '<a class="ledger-row watch-occ-link" href="#/watch?id=' + encodeURIComponent(o.id) +
+        '&fromCustomer=' + encodeURIComponent(cid) + '&fromSection=watches" style="text-decoration:none;color:inherit;">' + inner + '</a>';
+    }).join('');
+    return head + confirmedHtml +
+      (orows ? '<div class="customer-tx-list customer-watch-list">' + orows + '</div>' : '') + '</details>';
   }
 
   /* Short Level-1 glance for the behavior section. Uses only values customerBehavior() already returns. */
@@ -697,7 +693,7 @@
         if (ratio >= 1.15) trendText = 'خرید اخیر بیشتر شده';
         else if (ratio <= 0.85) trendText = 'خرید اخیر کمتر شده';
       }
-      return '<div class="customer-trend-card"><div class="customer-trend-head"><div><span class="label">روند خرید</span><span class="customer-trend-period">۸ هفته اخیر</span></div><span class="customer-trend-note">' + esc(trendText) + '</span></div><div class="customer-trend-chart" aria-label="روند خرید بر اساس مبلغ فاکتورها در ۸ هفته اخیر" style="position:relative;"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="ct-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0"><stop class="ch-a" offset="0"/><stop class="ch-b" offset="1"/></linearGradient><linearGradient id="ct-fade" x1="0" y1="0" x2="0" y2="1"><stop class="ch-fade-top" offset="0"/><stop class="ch-fade-bottom" offset="1"/></linearGradient></defs><path d="' + trendArea + '" fill="url(#ct-fade)"/><path class="ch-line" d="' + trendLine + '" stroke="url(#ct-grad)" vector-effect="non-scaling-stroke"/></svg><i class="customer-trend-dot" style="left:' + parseFloat(lastParts[0]) + '%;top:' + ((parseFloat(lastParts[1]) / 40) * 100) + '%;"></i></div></div>';
+      return '<div class="customer-trend-card"><div class="customer-trend-head"><div><span class="label">روند خرید</span><span class="customer-trend-period">۸ هفته اخیر</span></div><span class="customer-trend-note">' + esc(trendText) + '</span></div><div class="customer-trend-chart" role="img" aria-label="نمودار روند خرید بر اساس مبلغ فاکتورها در ۸ هفته اخیر" style="position:relative;"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="ct-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0"><stop class="ch-a" offset="0"/><stop class="ch-b" offset="1"/></linearGradient><linearGradient id="ct-fade" x1="0" y1="0" x2="0" y2="1"><stop class="ch-fade-top" offset="0"/><stop class="ch-fade-bottom" offset="1"/></linearGradient></defs><path d="' + trendArea + '" fill="url(#ct-fade)"/><path class="ch-line" d="' + trendLine + '" stroke="url(#ct-grad)" vector-effect="non-scaling-stroke"/></svg><i class="customer-trend-dot" style="left:' + parseFloat(lastParts[0]) + '%;top:' + ((parseFloat(lastParts[1]) / 40) * 100) + '%;"></i></div></div>';
     } catch (e) { return ''; }
   }
 
@@ -733,74 +729,6 @@
     return (sentence ? '<div class="bp-row-text bp-sheet-text">' + esc(sentence) + '</div>' : '') + P.detailsHtml(P.watchDetailLines(o));
   }
 
-  function openWatchReasonSheet(occurrenceId, onDone) {
-    if (!occurrenceId || typeof recordWatchReason !== 'function') return;
-    var options = (typeof getWatchResponseOptions === 'function')
-      ? getWatchResponseOptions(occurrenceId)
-      : (typeof WATCH_REASON_OPTIONS !== 'undefined' && Array.isArray(WATCH_REASON_OPTIONS))
-      ? WATCH_REASON_OPTIONS
-      : [
-          { code: 'still_stock', label: 'هنوز موجودی دارد' },
-          { code: 'price', label: 'قیمت' },
-          { code: 'competitor', label: 'خرید از رقیب' },
-          { code: 'no_need', label: 'فعلاً نیاز ندارد' },
-          { code: 'quality', label: 'مشکل کیفیت' },
-          { code: 'other', label: 'سایر' }
-        ];
-    var optsHtml = options.map(function (o) {
-      return '<button type="button" class="btn secondary small" data-watch-reason="' + esc(o.code) + '" style="width:100%;margin-bottom:6px;text-align:right;">' +
-        esc(o.label) + '</button>';
-    }).join('');
-    if (typeof openSheet !== 'function') return;
-    openSheet(
-      '<div class="sheet-title">ثبت علت هشدار</div>' +
-      '<div class="report-note" style="margin-bottom:10px;">پاسخ‌های «هنوز موجودی دارد»، «این محصول را نمی‌خواهد»، «بعداً پیگیری می‌کنم» و «فعلاً نیاز ندارد» هشدار را می‌بندند و همان مورد را فوراً برنمی‌گردانند؛ سایر علت‌ها فقط ثبت می‌شوند.</div>' +
-      '<div id="watch-reason-list">' + optsHtml + '</div>' +
-      '<div class="field" style="margin-top:10px;"><label>یادداشت (اختیاری)</label>' +
-      '<input type="text" id="watch-reason-note" autocomplete="off" placeholder="توضیح کوتاه..."></div>' +
-      '<div class="btn-row" style="margin-top:12px;justify-content:space-between;">' +
-      '<button type="button" class="btn secondary" id="watch-dismiss-btn">بستن هشدار</button>' +
-      '<button type="button" class="btn secondary" id="watch-reason-cancel">انصراف</button></div>'
-    );
-    var cancel = document.getElementById('watch-reason-cancel');
-    if (cancel) cancel.onclick = function () { if (typeof closeModal === 'function') closeModal(); };
-    var dismissBtn = document.getElementById('watch-dismiss-btn');
-    if (dismissBtn) {
-      dismissBtn.onclick = function () {
-        if (typeof dismissWatchOccurrence !== 'function') return;
-        var noteEl = document.getElementById('watch-reason-note');
-        var note = noteEl ? noteEl.value : '';
-        try {
-          dismissWatchOccurrence(occurrenceId, note);
-          if (typeof showToast === 'function') showToast('هشدار بسته شد');
-        } catch (err) {
-          console.error(err);
-          if (typeof showToast === 'function') showToast('بستن هشدار ممکن نشد');
-        }
-        if (typeof closeModal === 'function') closeModal();
-        if (typeof onDone === 'function') onDone();
-      };
-    }
-    var list = document.getElementById('watch-reason-list');
-    if (list) {
-      list.addEventListener('click', function (e) {
-        var btn = e.target.closest('[data-watch-reason]');
-        if (!btn) return;
-        var code = btn.getAttribute('data-watch-reason');
-        var noteEl = document.getElementById('watch-reason-note');
-        var note = noteEl ? noteEl.value : '';
-        try {
-          recordWatchReason(occurrenceId, code, note);
-          if (typeof showToast === 'function') showToast('علت ثبت شد');
-        } catch (err) {
-          console.error(err);
-          if (typeof showToast === 'function') showToast('ثبت علت ممکن نشد');
-        }
-        if (typeof closeModal === 'function') closeModal();
-        if (typeof onDone === 'function') onDone();
-      });
-    }
-  }
 
   function openWatchFollowUpSheet(occurrenceId, cid, onDone) {
     if (!occurrenceId || typeof getPendingWatchFollowUps !== 'function' || typeof openSheet !== 'function') return;
@@ -859,21 +787,31 @@
     });
   }
 
-  function bindWatchLifecycleRows(root) {
-    if (!root) return;
-    root.querySelectorAll('[data-watch-occ]').forEach(function (el) {
-      el.addEventListener('click', function () {
-        var id = el.getAttribute('data-watch-occ');
-        openWatchReasonSheet(id, function () {
-          if (typeof drawCustomerPage === 'function') drawCustomerPage(rootEl || root);
-        });
-      });
+  /* Independent payments (cash/card/transfer/discount) open the existing edit sheet.
+     Bound once per root; survives redraws and push-page moves because it sits on #main. */
+  function bindPaymentEditOnce(root) {
+    if (!root || root._payEditBound) return;
+    root._payEditBound = true;
+    function open(el) {
+      const id = el.getAttribute('data-edit-payment');
+      if (!id || typeof openEditStandalonePayment !== 'function') return;
+      openEditStandalonePayment(currentCustomerId, id);
+    }
+    root.addEventListener('click', function (e) {
+      const el = e.target && e.target.closest ? e.target.closest('[data-edit-payment]') : null;
+      if (el) { e.preventDefault(); open(el); }
+    });
+    root.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const el = e.target && e.target.closest ? e.target.closest('[data-edit-payment]') : null;
+      if (el) { e.preventDefault(); open(el); }
     });
   }
 
   function drawCustomerPage(root, ctx) {
     if (!root) return;
     root.classList.add('customer-detail-view'); // UPDATED: Added for CSS scoping
+    bindPaymentEditOnce(root);
 
     const id = currentCustomerId;
 
@@ -913,21 +851,30 @@
        no new score, threshold or signal. */
     let recommendedAction = null;
     let customerRiskLevel = null;
-    let customerHealthLabel = 'وضعیت عادی';
+    let customerHealthLabel = '';          // v117: always set from the relationship result below (never a generic default)
+    let customerRelationColor = null;
     let _storyTextRaw = '';
-    {
+    if (isOneOffCustomer(c)) {
+      // مشتری یک‌بار‌مصرف: امتیاز/ریسک/داستان رفتاری معنا ندارد (چند نفر زیر یک حساب)
+    } else {
       let priority = null, action = null;
       try { if (typeof calculateCustomerPriority === 'function') priority = calculateCustomerPriority(c.id, { ctx: ctx }); } catch (eP) { priority = null; }
       try { if (typeof calculateCustomerAction === 'function') action = calculateCustomerAction(c.id, priority, { ctx: ctx }); } catch (eA) { action = null; }
       recommendedAction = action && action.actionType !== 'no_action' ? action : null;
       const riskLevel = priority ? priority.riskLevel : null;
-      customerRiskLevel = riskLevel;
-      customerHealthLabel = (typeof getRiskBadge === 'function' ? getRiskBadge(riskLevel).label : '') || 'وضعیت عادی';
+      customerRiskLevel = riskLevel;   // still used only for the narrative box tone
       _storyTextRaw = (priority && priority.customerStory && priority.customerStory.summary) ? priority.customerStory.summary : '';
+    }
+    // v117 (revised): the health label/colour is the relationship status for EVERY customer, one-off included.
+    {
+      const relHealth = customerRelationshipPresentation(customerRelationshipHealth(c.id, ctx));
+      customerHealthLabel = relHealth.label;
+      customerRelationColor = (relHealth.status === 'red' || relHealth.status === 'yellow' || relHealth.status === 'green') ? relHealth.status : null;
     }
 
     // P0 (what matters now) + follow-ups waiting for this customer — presentation of existing Truth.
     const watchData = loadWatchData(c.id, ctx);
+    let watchRowHtml = intelligenceWatchHtml(c.id, ctx, watchData);
     var attRow = null;
     var legacyDebtRow = null;
     try {
@@ -1019,11 +966,13 @@
             return (
               '<a class="ledger-row customer-invoice-row" href="#/invoice?id=' +
               encodeURIComponent(inv.id) +
+              '&fromCustomer=' + encodeURIComponent(c.id) + '&fromSection=invoices' +
               '" style="text-decoration:none;color:inherit;">' +
               '<span class="name">#' +
               esc(String(inv.number || '')) +
               '<span class="sub">' +
               faDate(inv.date) +
+              (inv.buyerName ? ' · ' + esc(inv.buyerName) : '') +
               ' — <span class="' +
               st.cls +
               '">' +
@@ -1041,9 +990,15 @@
     const payRows = pays.length
       ? pays
           .map(function (p) {
+            const tagOpen = p.invoiceId ? '<a class="ledger-row" href="#/invoice?id=' + encodeURIComponent(p.invoiceId) + '&fromCustomer=' + encodeURIComponent(c.id) + '&fromSection=payments" style="text-decoration:none;color:inherit;">' : '<div class="ledger-row">';
+            const tagClose = p.invoiceId ? '</a>' : '</div>';
+            const isEditable = !p.invoiceId && ['cash','card','transfer','discount'].includes(p.method);
+            const tagOpenFinal = isEditable
+              ? '<div class="ledger-row" data-edit-payment="' + esc(p.id) + '" role="button" tabindex="0" style="cursor:pointer;">'
+              : tagOpen;
             const method = paymentMethodLabel(p.method);
             return (
-              '<div class="ledger-row">' +
+              tagOpenFinal +
               '<span class="name">' +
               esc(method) +
               (p.note ? '<span class="sub">' + esc(p.note) + '</span>' : '') +
@@ -1053,7 +1008,7 @@
               '<span class="filler"></span>' +
               '<span class="amount">' +
               toman(p.amount) +
-              ' ت</span></div>'
+              ' ت</span>' + tagClose
             );
           })
           .join('')
@@ -1063,9 +1018,11 @@
       ? chks
           .map(function (ch) {
             const st = ch.status === 'cleared' ? 'پاس‌شده' : 'در جریان';
+            const tagOpen = ch.invoiceId ? '<a class="ledger-row" href="#/invoice?id=' + encodeURIComponent(ch.invoiceId) + '&fromCustomer=' + encodeURIComponent(c.id) + '&fromSection=checks" style="text-decoration:none;color:inherit;">' : '<div class="ledger-row">';
+            const tagClose = ch.invoiceId ? '</a>' : '</div>';
             const stCls = ch.status === 'cleared' ? 'accent-olive' : 'accent-amber';
             return (
-              '<div class="ledger-row">' +
+              tagOpen +
               '<span class="name">' +
               esc(ch.checkNumber || 'چک') +
               '<span class="sub">سررسید: ' +
@@ -1078,7 +1035,7 @@
               '<span class="filler"></span>' +
               '<span class="amount">' +
               toman(ch.amount) +
-              ' ت</span></div>'
+              ' ت</span>' + tagClose
             );
           })
           .join('')
@@ -1103,6 +1060,7 @@
                 var name = prod ? prod.name : (op.productId || '—');
                 var s = name + ' (' + (rxMap[op.reaction] || op.reaction || '—') + ')';
                 if (op.reaction === 'rejected' && op.rejectionReason) s += ' — ' + (rrMap[op.rejectionReason] || op.rejectionReason);
+                if (op.reaction === 'accepted' && op.qty) s += ' — تعداد ' + enToFaDigits(String(op.qty));
                 return s;
               });
               extraBits.push('پیشنهاد: ' + bits.join('؛ '));
@@ -1137,6 +1095,8 @@
       : '<div class="empty" style="padding:12px 0;">ویزیتی ثبت نشده</div>';
 
     let behaviorHtml = '';
+    let behaviorSectionHtml = '';
+    let behaviorRowHtml = '';
     if (typeof customerBehavior === 'function') {
       const b = customerBehavior(c.id, ctx);
       // customerBehaviorSummary's own bullet lines now render lower on the
@@ -1251,13 +1211,19 @@
             ? '—'
             : 'ویزیتی ثبت نشده';
 
+      behaviorRowHtml = '<a class="cd-push-row" href="#/customer?id=' + encodeURIComponent(c.id) + '&section=behavior">' +
+        '<span class="cd-push-label">تحلیل رفتار خرید</span>' +
+        '<svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>';
+
       behaviorHtml =
         '<h3 class="sub-title">رفتار خرید و هوش تجاری</h3>' +
-        customerTrendChartHtml(c.id, ctx, b) +
-        behaviorGlanceHtml(b, focus.groups) +
-        intelligenceWatchHtml(c.id, ctx, watchData) +
-        '<details class="customer-behavior-details">' +
+        behaviorGlanceHtml(b, focus.groups);
+
+      /* Push body: trend chart on top, grouped summary, product lists, last visit. */
+      behaviorSectionHtml =
+        '<details class="cd-history-details" data-section="behavior">' +
         '<summary class="customer-behavior-summary">تحلیل رفتار خرید</summary>' +
+        customerTrendChartHtml(c.id, ctx, b) +
         summaryHtml +
         '<div class="cards">' +
         '<div class="card"><div class="label">اولین خرید</div><div class="value">' +
@@ -1342,32 +1308,66 @@
       return '<button type="button" class="btn ' + (primary ? '' : 'secondary') + '" id="' + btnId + '">' + label + '</button>';
     }
 
-    // Seller decisions live at the bottom, collapsed: reviewing/cancelling is rare, never above the fold.
+    // Seller decisions live on their own push page; the customer overview stays scan-friendly.
     var ackHtmlRaw = (typeof ackListHtml === 'function' ? ackListHtml(c.id) : '');
-    var ackDetailsHtml = ackHtmlRaw
-      ? '<details class="cd-ack-details"><summary class="customer-behavior-summary">تصمیم‌های ثبت‌شده</summary>' + ackHtmlRaw + '</details>'
+    var ackSectionHtml = ackHtmlRaw
+      ? '<div class="cd-ack-section" data-section="decisions"><h3 class="sub-title">تصمیم‌های ثبت‌شده</h3>' + ackHtmlRaw + '</div>'
+      : '';
+    var ackRowHtml = ackHtmlRaw
+      ? '<a class="cd-push-row" href="#/customer?id=' + encodeURIComponent(c.id) + '&section=decisions"><span class="cd-push-label">تصمیم‌های ثبت‌شده</span><svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>'
       : '';
 
-    // History: collapsed, with the count in the summary.
-    var invoiceDetailsHtml = '<details class="cd-history-details">' +
+    // Transaction histories are opened as dedicated push pages from the overview.
+    var invoiceRowHtml = '<a class="cd-push-row" href="#/customer?id=' + encodeURIComponent(c.id) + '&section=invoices">' + '<span class="cd-push-label">فاکتورها</span>' + '<span class="cd-push-meta">' + invs.length + '</span>' + '<svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>';
+    var invoiceSectionHtml = '<details class="cd-history-details" data-section="invoices">' +
       '<summary class="customer-behavior-summary">فاکتورها (' + invs.length + ')</summary>' +
       '<div class="customer-tx-list customer-invoice-list">' + invRows + '</div></details>';
-    var paymentDetailsHtml = '<details class="cd-history-details">' +
+    var paymentRowHtml = '<a class="cd-push-row" href="#/customer?id=' + encodeURIComponent(c.id) + '&section=payments">' + '<span class="cd-push-label">پرداخت‌ها</span>' + '<span class="cd-push-meta">' + pays.length + '</span>' + '<svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>';
+    var paymentSectionHtml = '<details class="cd-history-details" data-section="payments">' +
       '<summary class="customer-behavior-summary">پرداخت‌ها (' + pays.length + ')</summary>' +
       '<div class="customer-tx-list customer-payment-list">' + payRows + '</div></details>';
-    var checkDetailsHtml = '<details class="cd-history-details">' +
+    var checkRowHtml = '<a class="cd-push-row" href="#/customer?id=' + encodeURIComponent(c.id) + '&section=checks">' + '<span class="cd-push-label">چک‌ها</span>' + '<span class="cd-push-meta">' + chks.length + '</span>' + '<svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>';
+    var checkSectionHtml = '<details class="cd-history-details" data-section="checks">' +
       '<summary class="customer-behavior-summary">چک‌ها (' + chks.length + ')</summary>' +
       '<div class="customer-tx-list customer-check-list">' + chkRows + '</div></details>';
-    var visitDetailsHtml = '<details class="cd-history-details">' +
+    // Payment promise: ONE slot under the top alert (active promise card, or «ثبت وعدهٔ پرداخت» when there is debt).
+    // Commitments slot: payment promise + delivery promises (DeliveryUI composes both; PromiseUI alone as fallback).
+    var promiseCardHtml = (typeof VisitPlanUI !== 'undefined' ? VisitPlanUI.cardHtml(c.id) : '') +
+      ((typeof DeliveryUI !== 'undefined') ? DeliveryUI.slotHtml(c.id, t.balance)
+      : ((typeof PromiseUI !== 'undefined') ? PromiseUI.cardHtml(c.id, t.balance) : ''));
+    var promiseHistoryHtml = ((typeof PromiseUI !== 'undefined') ? PromiseUI.historyHtml(c.id) : '') +
+      ((typeof DeliveryUI !== 'undefined') ? DeliveryUI.historyHtml(c.id) : '');
+    var historySectionHtml = promiseHistoryHtml
+      ? '<div class="cd-promise-history-section" data-section="history">' + promiseHistoryHtml + '</div>'
+      : '';
+    var historyRowHtml = promiseHistoryHtml
+      ? '<a class="cd-push-row" href="#/customer?id=' + encodeURIComponent(c.id) + '&section=history"><span class="cd-push-label">تاریخچهٔ وعده‌ها و قول‌های تحویل</span><svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>'
+      : '';
+    var rejectionSectionHtml = productRejectionInsightsHtml(c.id, ctx);
+    var rejectionRowHtml = rejectionSectionHtml
+      ? '<a class="cd-push-row" href="#/customer?id=' + encodeURIComponent(c.id) + '&section=rejections"><span class="cd-push-label">کالاهای ردشده توسط مشتری</span><svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>'
+      : '';
+    var productHistory = productPurchaseHistoryHtml(c.id, ctx);
+    var visitRowHtml = '<a class="cd-push-row" href="#/customer?id=' + encodeURIComponent(c.id) + '&section=visits">' + '<span class="cd-push-label">ویزیت‌ها و ارزیابی‌ها</span>' + '<span class="cd-push-meta">' + visits.length + '</span>' + '<svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>';
+    var visitSectionHtml = '<details class="cd-history-details" data-section="visits">' +
       '<summary class="customer-behavior-summary">ویزیت‌ها و ارزیابی‌ها (' + visits.length + ')</summary>' +
       '<div class="btn-row" style="margin-bottom:8px;">' +
         '<button type="button" class="btn small secondary" id="act-visit-section">ثبت ویزیت برای این مشتری</button>' +
         '<a class="btn small secondary" href="#/visits">همه ویزیت‌ها</a>' +
       '</div><div class="customer-tx-list customer-visit-list">' + visitRows + '</div></details>';
 
+    var sectionBodyHtml = currentSection === 'invoices' ? invoiceSectionHtml
+      : currentSection === 'payments' ? paymentSectionHtml
+      : currentSection === 'checks' ? checkSectionHtml
+      : currentSection === 'visits' ? visitSectionHtml
+      : currentSection === 'behavior' ? behaviorSectionHtml
+      : currentSection === 'watches' ? watchSectionHtml(c.id, ctx, watchData)
+      : currentSection === 'decisions' ? ackSectionHtml
+      : currentSection === 'history' ? historySectionHtml
+      : currentSection === 'rejections' ? rejectionSectionHtml
+      : currentSection === 'product-history' ? productHistory.section
+      : '';
     root.innerHTML =
-      '<div class="btn-row" style="margin-bottom:10px;">' +
-      '<a class="btn secondary small" href="' + customersHref() + '">← مشتریان</a></div>' +
 
       '<div class="card customer-identity-card">' +
         '<div class="customer-identity-name">' + esc(c.name) + '</div>' +
@@ -1382,7 +1382,7 @@
             '</div>'
           : '') +
         '<div class="bp-customer-health"><span class="bp-customer-health-label">وضعیت مشتری</span>' +
-          '<span class="bp-customer-health-value ' + (customerRiskLevel ? 'radar-risk-' + esc(customerRiskLevel) : '') + '">' +
+          '<span class="bp-customer-health-value ' + (customerRelationColor ? 'radar-rel-' + esc(customerRelationColor) : '') + '">' +
             esc(customerHealthLabel) +
           '</span></div>' +
         '<div class="customer-identity-meta">' +
@@ -1398,6 +1398,7 @@
       '</div>' +
 
       topAlertHtml +
+      promiseCardHtml +
       storyHtml +
 
       detailHintHtml +
@@ -1406,17 +1407,17 @@
         detailBtn('payment', 'ثبت پرداخت', 'act-pay') +
         detailBtn('visit', 'ثبت ویزیت', 'act-visit') +
       '</div>' +
-      '<details class="bp-customer-secondary-actions"><summary>سایر عملیات</summary>' +
-        '<div class="btn-row cust-actions-secondary" style="margin-bottom:16px;">' +
+      '<div class="bp-customer-secondary-title">سایر عملیات</div><div class="bp-customer-secondary-actions">' +
+        '<div class="btn-row cust-actions-secondary" style="margin-bottom:0;">' +
           '<button type="button" class="btn small secondary" id="act-check">ثبت چک</button>' +
           '<button type="button" class="btn small secondary" id="act-edit">ویرایش مشتری</button>' +
           '<button type="button" class="btn small secondary" id="act-location">اختصاص موقعیت</button>' +
           '<button type="button" class="btn small secondary" id="act-print-statement">صورت‌حساب</button>' +
           '<button type="button" class="btn small secondary" id="act-toggle-active">' + (c.active === false ? 'فعال‌سازی مشتری' : 'غیرفعال‌سازی مشتری') + '</button>' +
         '</div>' +
-      '</details>' +
+      '</div>' +
 
-      '<h3 class="sub-title">خلاصه مالی</h3>' +
+      '<h3 class="sub-title customer-detail-helper-title">خلاصه مالی</h3>' +
       '<div class="cards cust-metrics">' +
         '<div class="cd-metric-cell"><div class="label">مجموع خرید</div><div class="value">' + toman(t.invTotal) + ' ت</div></div>' +
         '<div class="cd-metric-cell"><div class="label">مجموع پرداخت‌ها</div><div class="value">' + toman(t.payTotal) + ' ت</div></div>' +
@@ -1429,12 +1430,14 @@
       focus.html +
       followUpTopHtml +
       behaviorHtml +
-      productRejectionInsightsHtml(c.id, ctx) +
-      ackDetailsHtml +
-      invoiceDetailsHtml +
-      paymentDetailsHtml +
-      checkDetailsHtml +
-      visitDetailsHtml;
+      (currentSection ? '' : '<div class="cd-records-nav">' +
+        watchRowHtml + behaviorRowHtml + productHistory.row + invoiceRowHtml + paymentRowHtml + checkRowHtml + visitRowHtml + ackRowHtml + rejectionRowHtml + historyRowHtml +
+        '</div>') +
+      sectionBodyHtml;
+
+    if (typeof PromiseUI !== 'undefined') PromiseUI.bind(root, c.id);
+    if (typeof DeliveryUI !== 'undefined') DeliveryUI.bind(root, c.id);
+    if (typeof VisitPlanUI !== 'undefined') VisitPlanUI.bind(root, c.id);
 
     document.getElementById('act-invoice').onclick = function () {
       openAddInvoice(c.id);
@@ -1490,7 +1493,6 @@
         });
       };
     }
-    bindWatchLifecycleRows(root);
     bindWatchFollowUps(root, id);
   }
 
@@ -1798,7 +1800,8 @@
     var totals = customerTotals(cid, ctx) || { balance: 0 };
     var story = priority && priority.customerStory && priority.customerStory.summary ? priority.customerStory.summary : '';
     var riskLevel = priority ? priority.riskLevel : null;
-    var health = (typeof getRiskBadge === 'function' ? getRiskBadge(riskLevel).label : '') || 'وضعیت عادی';
+    var relation = customerRelationshipPresentation(customerRelationshipHealth(cid, ctx));   // v117: same source as list and detail
+    var health = relation.label;
 
     // Recommended action (same calculateCustomerAction the Detail page and Dashboard queue use).
     // Signature: calculateCustomerAction(cid, precomputedPriority, { ctx }).
@@ -1847,7 +1850,7 @@
               '<span class="bp-qv-balance-label">' + esc(balanceStatusWord(totals.balance)) + '</span>' +
               (totals.balance !== 0 ? '<span class="bp-qv-balance-amount">' + toman(Math.abs(totals.balance)) + ' ت</span>' : '') +
             '</div>' +
-            '<div class="bp-qv-health radar-risk-' + esc(riskLevel || 'normal') + '">' + esc(health) + '</div>' +
+            '<div class="bp-qv-health' + (relation.cls ? ' ' + esc(relation.cls) : '') + '">' + esc(health) + '</div>' +
           '</div>' +
         '</div>' +
         alertHtml +
@@ -1923,6 +1926,342 @@
     }
   }
 
+
+  /* Push sub-page: /customer?id=…&section=invoices|payments|checks|visits|history|decisions|rejections.
+     Reuses the already-rendered section list (moved, not re-rendered) so every
+     bound handler keeps working. The delegated handlers live on #main, which
+     stays the same element. */
+  var PUSH_SECTION_LABELS = { 'product-history': 'سابقه خرید کالاها', invoices: 'فاکتورها', payments: 'پرداخت‌ها', checks: 'چک‌ها', visits: 'ویزیت‌ها و ارزیابی‌ها', watches: 'هشدارها', behavior: 'تحلیل رفتار خرید', decisions: 'تصمیم‌های ثبت‌شده', history: 'تاریخچهٔ وعده‌ها و قول‌های تحویل', rejections: 'کالاهای ردشده توسط مشتری' };
+  function productPurchaseHistoryHtml(customerId, ctx) {
+    if (typeof customerProductPurchaseHistory !== 'function') return { row: '', section: '' };
+    var stats = customerProductPurchaseHistory(customerId, ctx) || [];
+    if (!stats.length) return { row: '', section: '' };
+    var P = global.BagheriPresent || {};
+    var n0 = typeof P.n0 === 'function' ? P.n0 : function (v) { return String(v); };
+    var rows = stats.map(function (item) {
+      var avgText = item.avgIntervalDays != null
+        ? n0(Math.round(item.avgIntervalDays * 10) / 10) + ' روز'
+        : 'سابقه کافی نیست';
+      var ageText = item.daysSinceLast != null ? n0(item.daysSinceLast) + ' روز' : '—';
+      var invoiceText = item.lastInvoiceNumber ? 'فاکتور ' + item.lastInvoiceNumber : 'شماره فاکتور ثبت نشده';
+      return '<article class="cd-product-history-item">' +
+        '<div class="cd-product-history-head"><span class="cd-product-history-name">' + esc(item.name) + '</span>' +
+        '<span class="cd-product-history-count">' + n0(item.invoiceCount) + ' بار خرید</span></div>' +
+        '<div class="cd-product-history-grid">' +
+          '<div class="cd-product-history-stat"><span>آخرین خرید</span><strong>' + esc(faDate(item.lastDate)) + '</strong></div>' +
+          '<div class="cd-product-history-stat"><span>از آخرین خرید</span><strong>' + ageText + '</strong></div>' +
+          '<div class="cd-product-history-stat"><span>میانگین فاصله خرید</span><strong>' + avgText + '</strong></div>' +
+          '<div class="cd-product-history-stat"><span>آخرین فاکتور</span><strong>' + esc(invoiceText) + '</strong></div>' +
+        '</div></article>';
+    }).join('');
+    var row = '<a class="cd-push-row" href="#/customer?id=' + encodeURIComponent(customerId) + '&section=product-history">' +
+      '<span class="cd-push-label">سابقه خرید کالاها</span>' +
+      '<span class="cd-push-meta">' + n0(stats.length) + ' کالا</span>' +
+      '<svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>';
+    var section = '<div data-section="product-history"><div class="cd-product-history-list">' + rows + '</div></div>';
+    return { row: row, section: section };
+  }
+
+  function applyPushSection(root) {
+    if (!root || !currentSection) return;
+    var det = root.querySelector('[data-section="' + currentSection + '"]');
+    if (!det) {
+      /* Nothing to show for this section: an empty state, never the whole customer page. */
+      var empty = document.createElement('div');
+      empty.className = 'cd-push-page';
+      empty.innerHTML = '<div class="empty" style="padding:12px 0;">موردی برای نمایش نیست.</div>';
+      root.innerHTML = '';
+      root.appendChild(empty);
+      if (typeof setHeaderTitle === 'function') setHeaderTitle(PUSH_SECTION_LABELS[currentSection] || '', {});
+      return;
+    }
+    var page = document.createElement('div');
+    page.className = 'cd-push-page';
+    page.setAttribute('data-section', currentSection);
+    var ctxName = '';
+    try { var cust = (data.customers || []).find(function (x) { return String(x.id) === String(currentCustomerId); }); ctxName = cust ? cust.name : ''; } catch (_e) {}
+    if (ctxName) {
+      var ctx = document.createElement('div');
+      ctx.className = 'cd-push-context';
+      ctx.textContent = 'مشتری: ' + ctxName;
+      page.appendChild(ctx);
+    }
+    var kids = Array.prototype.slice.call(det.childNodes);
+    kids.forEach(function (n) { if (!(n.nodeName === 'SUMMARY')) page.appendChild(n); });
+    root.innerHTML = '';
+    root.appendChild(page);
+    /* Tap a row to expand clamped detail text (push sub-page only). */
+    page.addEventListener('click', function (e) {
+      var row = e.target && e.target.closest ? e.target.closest('.ledger-row') : null;
+      if (!row || row.tagName === 'A') return;
+      row.classList.toggle('is-open');
+    });
+    if (typeof setHeaderTitle === 'function') setHeaderTitle(PUSH_SECTION_LABELS[currentSection] || '', {});
+  }
+
+  /* ---------------------------------------------------------------
+     v118 — جست‌وجو در تاریخچهٔ همین مشتری (فقط خواندنی).
+     موتور در calc.js (customerHistorySearch) است؛ این بخش فقط نمایش و هدایت است.
+     هایلایت با createTextNode/span انجام می‌شود؛ هیچ متن داده‌ای به‌صورت HTML تفسیر نمی‌شود.
+     --------------------------------------------------------------- */
+  var HIST_DOT_TONE = { invoice: 'primary', payment: 'success', visit: 'warning' };
+  var historySearchState = { root: null, btn: null, overlay: null, cid: null, lastFocus: null, timer: null, lastQuery: '', focusTimer: null };
+
+  function historyHighlightedNode(text, ranges, markClass) {
+    var frag = document.createDocumentFragment();
+    var pos = 0;
+    (ranges || []).forEach(function (r) {
+      if (r[0] < pos) return;                                   // overlapping ranges: keep first
+      if (r[0] > pos) frag.appendChild(document.createTextNode(text.slice(pos, r[0])));
+      var mark = document.createElement('mark');
+      mark.className = markClass || 'cs-hit';
+      mark.textContent = text.slice(r[0], r[1]);
+      frag.appendChild(mark);
+      pos = r[1];
+    });
+    if (pos < text.length) frag.appendChild(document.createTextNode(text.slice(pos)));
+    return frag;
+  }
+
+  function historyAmountText(n) {
+    if (n == null) return '';
+    return (typeof toman === 'function' ? toman(Math.abs(n)) : String(n)) + ' ت';
+  }
+
+  function renderHistoryResults(list, query) {
+    var ul = historySearchState.overlay.querySelector('.cs-results');
+    var hint = historySearchState.overlay.querySelector('.cs-hint');
+    ul.innerHTML = '';
+    if (!query.trim()) { hint.textContent = 'عبارت جست‌وجو را وارد کنید: نام کالا، مبلغ، یادداشت ویزیت…'; hint.hidden = false; ul.hidden = true; return; }
+    if (!list.length) { hint.textContent = 'نتیجه‌ای برای «' + query.trim() + '» پیدا نشد.'; hint.hidden = false; ul.hidden = true; return; }
+    hint.hidden = true;
+    ul.hidden = false;
+    list.forEach(function (res, idx) {
+      var li = document.createElement('li');
+      li.className = 'cs-item';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cs-item-btn';
+      btn.setAttribute('data-kind', res.target.kind);
+      btn.setAttribute('data-id', res.target.id || '');
+      if (res.target.invoiceId) btn.setAttribute('data-invoice', res.target.invoiceId);
+      btn.setAttribute('data-idx', String(idx));
+
+      var dot = document.createElement('span');
+      dot.className = 'cs-dot cs-dot-' + (HIST_DOT_TONE[res.kind] || 'primary');
+      dot.setAttribute('aria-hidden', 'true');
+      btn.appendChild(dot);
+
+      var main = document.createElement('span');
+      main.className = 'cs-item-main';
+      var title = document.createElement('span');
+      title.className = 'cs-item-title';
+      title.textContent = res.title;
+      main.appendChild(title);
+      var sub = document.createElement('span');
+      sub.className = 'cs-item-sub';
+      var dateTxt = (typeof faDate === 'function' ? faDate(res.date) : res.date) + (res.time ? ' · ' + res.time : '');
+      sub.appendChild(document.createTextNode(dateTxt));
+      var first = res.lines[0];
+      if (first) {
+        sub.appendChild(document.createTextNode(' · '));
+        sub.appendChild(historyHighlightedNode(first.text, first.ranges, 'cs-hit'));
+      }
+      main.appendChild(sub);
+      btn.appendChild(main);
+
+      if (res.amount != null) {
+        var amt = document.createElement('span');
+        amt.className = 'cs-amount';
+        amt.textContent = historyAmountText(res.amount);
+        btn.appendChild(amt);
+      }
+      li.appendChild(btn);
+      ul.appendChild(li);
+    });
+  }
+
+  function runHistorySearch() {
+    var o = historySearchState.overlay;
+    if (!o) return;
+    var q = o.querySelector('.cs-input').value;
+    historySearchState.lastQuery = q;
+    o.querySelector('.cs-clear').hidden = !q;
+    var list = (q.trim() && typeof customerHistorySearch === 'function') ? customerHistorySearch(historySearchState.cid, q) : [];
+    renderHistoryResults(list, q);
+  }
+
+  function closeHistorySearch(restoreFocus) {
+    var st = historySearchState;
+    if (!st.overlay) return;
+    var o = st.overlay;
+    st.overlay = null;
+    o.classList.remove('is-open');
+    setTimeout(function () { if (o.parentNode) o.parentNode.removeChild(o); }, 260);
+    document.body.classList.remove('cs-search-open');
+    if (restoreFocus && st.btn) { try { st.btn.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+
+  function openHistorySearch(cid) {
+    if (historySearchState.overlay) return;
+    historySearchState.cid = cid;
+    historySearchState.lastFocus = document.activeElement;
+    var o = document.createElement('div');
+    o.className = 'cs-search';
+    o.setAttribute('role', 'dialog');
+    o.setAttribute('aria-modal', 'true');
+    o.setAttribute('aria-label', 'جست‌وجو در تاریخچه مشتری');
+    o.innerHTML =
+      '<div class="cs-bar">' +
+        '<div class="cs-field">' +
+          '<svg class="cs-field-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>' +
+          '<input class="cs-input" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="جست‌وجو" aria-label="عبارت جست‌وجو">' +
+          '<button type="button" class="cs-clear" aria-label="پاک‌کردن" hidden>' +
+            '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m8.5 8.5 7 7m0-7-7 7" stroke-width="2" stroke-linecap="round"/></svg>' +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+      '<button type="button" class="cs-close">بستن</button>' +
+      '<div class="cs-body">' +
+        '<p class="cs-hint"></p>' +
+        '<ul class="cs-results" role="list"></ul>' +
+      '</div>';
+    document.body.appendChild(o);
+    historySearchState.overlay = o;
+    document.body.classList.add('cs-search-open');
+    var input = o.querySelector('.cs-input');
+    input.focus({ preventScroll: true });                       // synchronous, inside the tap: keeps the iOS keyboard
+    // the capsule expands on the next frame, so the CSS transition runs from the 44px button size
+    requestAnimationFrame(function () { o.classList.add('is-open'); });
+    input.addEventListener('input', function () {
+      clearTimeout(historySearchState.timer);
+      historySearchState.timer = setTimeout(runHistorySearch, 90);
+    });
+    o.querySelector('.cs-clear').addEventListener('click', function () {
+      input.value = ''; runHistorySearch(); input.focus({ preventScroll: true });
+    });
+    o.querySelector('.cs-close').addEventListener('click', function () { closeHistorySearch(true); });
+    o.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeHistorySearch(true); });
+    o.querySelector('.cs-results').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.cs-item-btn') : null;
+      if (!b) return;
+      openHistoryTarget(b.getAttribute('data-kind'), b.getAttribute('data-id'), b.getAttribute('data-invoice'));
+    });
+    runHistorySearch();
+  }
+
+  /* ---- finding the matched word in the destination document ---- */
+  function clearDocHits() {
+    var marks = document.querySelectorAll('mark.cs-doc-hit');
+    for (var i = 0; i < marks.length; i++) {
+      var m = marks[i], parent = m.parentNode;
+      parent.replaceChild(document.createTextNode(m.textContent), m);
+      parent.normalize();
+    }
+  }
+
+  function highlightWordInDocument(query) {
+    var main = document.getElementById('main') || document.body;
+    clearDocHits();
+    var tokens = (typeof parseHistoryQuery === 'function' ? parseHistoryQuery(query) : [])
+      .filter(function (t) { return t.kind === 'text'; }).map(function (t) { return t.text; });
+    if (!tokens.length) return true;
+    var walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, null);
+    var nodes = [], n;
+    while ((n = walker.nextNode())) {
+      if (!n.nodeValue || !n.nodeValue.trim()) continue;
+      var pn = n.parentNode;
+      if (!pn || pn.nodeName === 'SCRIPT' || pn.nodeName === 'STYLE' || pn.nodeName === 'TEXTAREA') continue;
+      if (pn.closest && pn.closest('.cs-search')) continue;
+      nodes.push(n);
+    }
+    var firstMark = null;
+    nodes.forEach(function (node) {
+      var norm = historyNormalize(node.nodeValue);
+      var ranges = [];
+      tokens.forEach(function (t) {
+        var p = norm.indexOf(t);
+        while (p !== -1) { ranges.push([p, p + t.length]); p = norm.indexOf(t, p + t.length); }
+      });
+      if (!ranges.length) return;
+      ranges.sort(function (a, b) { return a[0] - b[0]; });
+      var frag = historyHighlightedNode(node.nodeValue, ranges, 'cs-doc-hit');
+      node.parentNode.replaceChild(frag, node);
+      if (!firstMark) firstMark = node.parentNode && node.parentNode.querySelector ? node.parentNode.querySelector('mark.cs-doc-hit') : null;
+    });
+    if (firstMark) {
+      var det = firstMark.closest ? firstMark.closest('details') : null;
+      if (det) det.open = true;
+      firstMark.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      window.addEventListener('hashchange', clearDocHits, { once: true });   // highlight lasts until the next navigation
+      return true;
+    }
+    return false;
+  }
+
+  /* The destination view paints in several passes and may reset its scroll position after the first paint,
+     so the match is re-checked for ~3s: re-highlight if the marks were replaced, and keep it in view. */
+  function focusWordAfterNavigation(query, expectHashPart) {
+    clearInterval(historySearchState.focusTimer);
+    var tries = 0;
+    historySearchState.focusTimer = setInterval(function () {
+      tries++;
+      if (tries > 30) { clearInterval(historySearchState.focusTimer); return; }
+      if (location.hash.indexOf(expectHashPart) === -1) return;  // previous page still on screen
+      var m = document.querySelector('mark.cs-doc-hit');
+      if (!m || !m.isConnected) { highlightWordInDocument(query); return; }
+      var r = m.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > window.innerHeight) m.scrollIntoView({ block: 'center', behavior: 'auto' });
+    }, 100);
+  }
+
+  function openHistoryTarget(kind, id, invoiceId) {
+    var cid = historySearchState.cid;
+    var q = historySearchState.lastQuery;
+    closeHistorySearch(false);
+    if (typeof AppRouter === 'undefined') return;
+    if (kind === 'invoice' && id) {
+      AppRouter.navigate('/invoice', { id: id });
+      focusWordAfterNavigation(q, '#/invoice');
+    } else if (kind === 'payment') {
+      if (invoiceId) { AppRouter.navigate('/invoice', { id: invoiceId }); focusWordAfterNavigation(q, '#/invoice'); return; }
+      AppRouter.navigate('/customer', { id: cid, section: 'payments' });
+      setTimeout(function () {
+        if (typeof openEditStandalonePayment === 'function' && id) openEditStandalonePayment(cid, id);
+      }, 350);
+    } else if (kind === 'visit') {
+      AppRouter.navigate('/customer', { id: cid, section: 'visits' });
+      focusWordAfterNavigation(q, 'section=visits');
+    }
+  }
+
+  /* Header search button (same circular header style as the Back and + buttons). Added while the
+     customer detail view is mounted and removed on unmount, so no other page is affected. */
+  function ensureHistorySearchButton(cid) {
+    var header = document.querySelector('header');
+    if (!header) return;
+    var btn = header.querySelector('.hdr-search');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hdr-btn hdr-search';
+      btn.setAttribute('aria-label', 'جست‌وجو در تاریخچه مشتری');
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>';
+      btn.addEventListener('click', function () { openHistorySearch(historySearchState.cid); });
+      header.appendChild(btn);
+    }
+    historySearchState.btn = btn;
+    historySearchState.cid = cid;
+  }
+
+  function removeHistorySearchButton() {
+    var header = document.querySelector('header');
+    var btn = header && header.querySelector('.hdr-search');
+    if (btn) btn.parentNode.removeChild(btn);
+    historySearchState.btn = null;
+    closeHistorySearch(false);
+  }
+
   function mount(root, params) {
     let refreshToken = null;
     if (!root) return function () {};
@@ -1932,7 +2271,14 @@
     if (nav) nav.style.display = '';
 
     currentCustomerId = params && params.id ? params.id : null;
+    currentSection = params && params.section ? String(params.section) : null;
+    ensureHistorySearchButton(currentCustomerId);
+    let mounted = true;
+    // Each refresh gets a sequence number. Only the newest refresh may paint, so a slow
+    // reconcile from an earlier refresh can never overwrite a newer render.
+    let refreshSequence = 0;
     function refreshCustomer() {
+      const seq = ++refreshSequence;
       // Per-cycle, RAM-only Context: shared only so that reconcileWatchLifecycle's
       // Watch-observation pass and the subsequent Priority/Signals pass (both of
       // which independently derive the same per-customer SKU aggregation) don't
@@ -1941,20 +2287,30 @@
       var ctx = typeof createComputationContext === 'function'
         ? createComputationContext({ data: data })
         : { aggregatePairMapCache: Object.create(null) };
-      function paint() { drawCustomerPage(rootEl || root, ctx); }
+      const cid = currentCustomerId;
+      // AUDIT P2: the async reconcile may finish after the user has left this page or moved
+      // to another customer. Paint only if this mount is still alive AND still showing the
+      // same customer; always use the captured root, never the shared #main fallback.
+      function paint() {
+        if (!mounted || rootEl !== root || seq !== refreshSequence || currentCustomerId !== cid) return;
+        drawCustomerPage(root, ctx); applyPushSection(root);
+      }
       // Paint immediately so the page is never blank if lifecycle reconcile hangs.
       paint();
-      if (typeof reconcileWatchLifecycle === 'function' && currentCustomerId) {
-        reconcileWatchLifecycle(currentCustomerId, ctx).then(paint).catch(function () { paint(); });
+      if (typeof reconcileWatchLifecycle === 'function' && cid) {
+        reconcileWatchLifecycle(cid, ctx).then(paint).catch(function () { paint(); });
       }
     }
     refreshCustomer();
     refreshToken = ViewHost.setRefresh(refreshCustomer);
 
     return function unmount() {
+      mounted = false;
       ViewHost.clearRefresh(refreshToken);
       refreshToken = null;
       currentCustomerId = null;
+      currentSection = null;
+      removeHistorySearchButton();
       root.classList.remove('customer-detail-view'); // UPDATED: Added for CSS scoping cleanup
       root.innerHTML = '';
       rootEl = null;

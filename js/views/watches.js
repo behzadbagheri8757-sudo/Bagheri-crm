@@ -23,15 +23,33 @@
     return '#/watches';
   }
 
-  function watchDetailHref(occId) {
-    return '#/watch?id=' + encodeURIComponent(occId || '');
-  }
 
   function navigateToWatch(occId) {
     AppRouter.navigate('/watch', { id: occId });
   }
 
+  /* Where the watch detail returns to: the customer's watch list when it was opened from there
+     (fromCustomer + fromSection=watches in the hash), otherwise the global watch list. */
   function navigateToWatches() {
+    var h = String(location.hash || '');
+    var qi = h.indexOf('?');
+    var q = qi >= 0 ? new URLSearchParams(h.slice(qi + 1)) : null;
+    if (q && q.get('fromCustomer')) {
+      var sec = q.get('fromSection') === 'watches' ? '&section=watches' : '';
+      /* Use the router's back navigation (replaces the entry) so the device back gesture
+         does not return to this detail page. */
+      var target = '/customer', params = { id: String(q.get('fromCustomer')) };
+      if (q.get('fromSection') === 'watches') params.section = 'watches';
+      if (typeof AppRouter !== 'undefined' && AppRouter.navigateBack) {
+        AppRouter.navigateBack(target, params);
+      } else {
+        location.hash = '#/customer?id=' + encodeURIComponent(params.id) + sec;
+      }
+      return;
+    }
+    navigateToWatchesGlobal();
+  }
+  function navigateToWatchesGlobal() {
     AppRouter.navigate('/watches');
   }
 
@@ -68,9 +86,6 @@
   /* Existing stored severity only — never recalculated. */
   function levelLabel(level) {
     return level === 'high' ? 'زیاد' : level === 'medium' ? 'متوسط' : level === 'low' ? 'کم' : (level || '—');
-  }
-  function levelColor(level) {
-    return level === 'high' ? '#B3261E' : level === 'medium' ? '#C77700' : '#6B7280';
   }
 
   /* Human label for the watch type (presentation text only; falls back to a neutral phrase). */
@@ -148,8 +163,7 @@
     { id: 'all',       label: 'همه' },
     { id: 'attention', label: 'نیازمند توجه' },
     { id: 'unvisited', label: 'ندیده‌شده' },
-    { id: 'check_due', label: 'چک سررسید' },
-    { id: 'followup',  label: 'پیگیری‌های باز' }
+    { id: 'check_due', label: 'چک سررسید' }
   ];
   var WATCH_FILTER_HINTS = {
     all: 'هر مورد یک نشانه است، نه لزوماً یک مشکل قطعی',
@@ -159,11 +173,12 @@
     followup: 'مواردی که قرار شد بعداً پیگیری کنی'
   };
   var watchFilter = 'all';
+  var watchQuery = '';
 
   function isActiveCustomer(cid) {
     if (typeof data === 'undefined' || !Array.isArray(data.customers)) return false;
     var c = data.customers.find(function (x) { return x && x.id === cid; });
-    return !!c && c.active !== false;
+    return isTrackedCustomer(c);
   }
 
   /* مشتری‌هایی که چک وصول‌نشده‌ی معوق/تا ۳ روز آینده دارند (نیمه‌شب محلی، مثل صفحه‌ی چک‌ها). */
@@ -208,7 +223,7 @@
   }
 
   function filtersHtml(sets) {
-    return '<div class="bp-watch-filters" id="watch-filters" role="group" aria-label="فیلتر هشدارها">' +
+    return '<div class="bp-watch-filters segmented-control" id="watch-filters" role="group" aria-label="فیلتر هشدارها">' +
       WATCH_FILTERS.map(function (f) {
         var n = sets[f.id].length;
         var on = watchFilter === f.id;
@@ -239,6 +254,19 @@
     return { label: 'تا ' + faDigits(diff) + ' روز', cls: 'followup-status-future' };
   }
 
+  /* Search row is built once; only #watch-body re-renders, so the keyboard and focus stay put. */
+  function ensureWatchSkeleton(root) {
+    if (root.querySelector('#watch-search') && root.querySelector('#watch-body')) return;
+    root.innerHTML =
+      '<div class="lp-search-row"><div class="field lp-search">' +
+      '<input id="watch-search" placeholder="جستجوی نام مشتری یا کالا..." value="' + esc(watchQuery) + '" autocomplete="off">' +
+      '</div></div><div id="watch-body"></div>';
+    root.querySelector('#watch-search').addEventListener('input', function (e) {
+      watchQuery = e.target.value;
+      renderWatchList(root);
+    });
+  }
+
   function renderWatchList(root) {
     if (!root) return;
     var occs = [];
@@ -254,7 +282,12 @@
     }
 
     var isFollowUp = watchFilter === 'followup';
-    var shown = sets[watchFilter] || sets.all;
+    var q = String(watchQuery || '').trim().toLowerCase();
+    var shown = (sets[watchFilter] || sets.all).filter(function (o) {
+      if (!q) return true;
+      return String(customerNameById(o.customerId) || '').toLowerCase().indexOf(q) >= 0 ||
+        String(productNameForOccurrence(o) || '').toLowerCase().indexOf(q) >= 0;
+    });
 
     var groups = Object.create(null), order = [];
     shown.slice().sort(function (a, b) {
@@ -315,9 +348,15 @@
     var prevBar = root.querySelector('#watch-filters');
     var prevScroll = prevBar ? prevBar.scrollLeft : 0;
 
-    root.innerHTML =
-      '<div class="watch-page-head"><div><h2 class="section-title">هشدارهای زودهنگام</h2><div class="watch-page-hint">' + esc(WATCH_FILTER_HINTS[watchFilter] || WATCH_FILTER_HINTS.all) + '</div></div><span class="watch-total-count">' + faDigits(shown.length) + '</span></div>' +
+    ensureWatchSkeleton(root);
+    var body = root.querySelector('#watch-body');
+    var followN = sets.followup.length;
+    body.innerHTML =
+      '<div class="watch-page-head"><div><h2 class="section-title">هشدارهای زودهنگام</h2><div class="watch-page-hint">' + esc(WATCH_FILTER_HINTS[watchFilter] || WATCH_FILTER_HINTS.all) + '</div></div></div>' +
       filtersHtml(sets) +
+      '<div class="lp-summary-row"><div class="lp-summary"><span class="lp-count">' + faDigits(shown.length) + ' مورد</span>' +
+        (followN ? '<button type="button" class="lp-flag" data-watch-filter="followup">' + faDigits(followN) + ' پیگیری باز</button>' : '') +
+      '</div></div>' +
       html;
 
     var bar = root.querySelector('#watch-filters');
@@ -433,7 +472,6 @@
     var custName = customerNameById(occ.customerId), prodName = productNameForOccurrence(occ), catLabel = categoryLabel(occ.watchCategory), sentence = humanSentence(occ);
     var reasonHtml = occ.reason ? '<div class="watch-detail-block"><div class="label">علت ثبت‌شده</div><div class="watch-detail-value">' + esc((typeof watchReasonLabel === 'function') ? watchReasonLabel(occ.reason.code) : occ.reason.code) + (occ.reason.comment ? ' — ' + esc(occ.reason.comment) : '') + '</div></div>' : '';
     root.innerHTML =
-      '<div class="watch-detail-top"><button type="button" class="btn secondary small" data-watch-back>‹&nbsp; بازگشت به هشدارها</button></div>' +
       '<div class="card wide watch-detail-card" data-watch-open-customer="' + esc(occ.customerId) + '" role="link" tabindex="0">' +
         '<div class="watch-detail-head"><div class="watch-detail-customer"><div class="watch-detail-kicker">مشتری</div><div class="watch-detail-customer-name">' + esc(custName) + '</div></div><span class="watch-severity-badge watch-severity-' + esc(occ.level || 'low') + '">' + esc(levelLabel(occ.level)) + '</span></div>' +
         (prodName ? '<div class="watch-detail-block"><div class="label">محصول</div><div class="watch-detail-value">' + esc(prodName) + '</div></div>' : '') +
@@ -500,8 +538,6 @@
     var refreshToken = (typeof ViewHost !== 'undefined' && ViewHost.setRefresh) ? ViewHost.setRefresh(refresh) : null;
 
     function onDetailClick(e) {
-      var back = e.target.closest('[data-watch-back]');
-      if (back) { e.preventDefault(); navigateToWatches(); return; }
       var reasonBtn = e.target.closest('[data-watch-reason-open]');
       if (reasonBtn) { e.preventDefault(); watchReasonSheet(reasonBtn.getAttribute('data-watch-reason-open'), function () {
         // A closing decision leaves nothing active to show here -> back to the list.
