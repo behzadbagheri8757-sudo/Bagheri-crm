@@ -12,7 +12,6 @@ function isSpaShell() {
 }
 
 /** Dashboard href: hash on SPA shell, classic page elsewhere. */
-function spaDashboardHref() { return '#/dashboard'; }
 
 const NAV_ITEMS = [
   { id: 'dashboard', href: '#/dashboard',     label: 'داشبورد', spaPath: '/dashboard' },
@@ -96,7 +95,7 @@ function ensureBottomNavDOM(){
     const bar = document.createElement('nav');
     bar.id = 'bottom-nav';
     bar.className = 'bottom-nav';
-    bar.setAttribute('aria-label', 'منوی پایین');
+    bar.setAttribute('aria-label', 'ناوبری اصلی');
     document.body.appendChild(bar);
   }
   if(!document.getElementById('more-sheet-root')){
@@ -104,7 +103,7 @@ function ensureBottomNavDOM(){
     root.id = 'more-sheet-root';
     root.innerHTML = `
       <div class="more-overlay" id="more-overlay" hidden></div>
-      <div class="more-sheet" id="more-sheet" hidden role="dialog" aria-modal="true" aria-label="منوی بیشتر">
+      <div class="more-sheet" id="more-sheet" hidden role="dialog" aria-modal="true" aria-label="منوی بیشتر" tabindex="-1">
         <div class="more-sheet-handle"></div>
         <div class="more-sheet-title">بیشتر</div>
         <div class="more-sheet-list" id="more-sheet-list"></div>
@@ -362,28 +361,10 @@ function _bnReduceMotion(){
 }
 
 /* Fast spring used for the press-lift and the final settle. */
-function _bnPressSpring(t){
-  t = Math.max(0, Math.min(1, t));
-  var c = 1.70158;
-  var x = t - 1;
-  return 1 + (c + 1) * x * x * x + c * x * x;
-}
 
 /* Damped spring used for the actual travel. The position is sampled into
    WAAPI frames so the animation stays on the compositor and can be
    interrupted without losing the exact current geometry. */
-function _bnSpring(t, zeta, delay){
-  var tt = delay > 0 ? (t - delay) / (1 - delay) : t;
-  if(tt <= 0) return 0;
-  if(tt >= 1) tt = 1;
-  var tau = tt * 6.5;
-  if(zeta >= 1){
-    var a = Math.sqrt(zeta*zeta - 1);
-    return 1 - Math.exp(-zeta*tau) * (Math.cosh(a*tau) + (zeta/Math.max(a,1e-6))*Math.sinh(a*tau));
-  }
-  var wd = Math.sqrt(1 - zeta*zeta);
-  return 1 - Math.exp(-zeta*tau) * (Math.cos(wd*tau) + (zeta/wd)*Math.sin(wd*tau));
-}
 
 function _bnSmoothStep(t){
   t = Math.max(0, Math.min(1, t));
@@ -507,10 +488,6 @@ function _bnEaseOutCubic(t){
   return 1 - u*u*u;
 }
 
-function _bnEaseOutQuad(t){
-  var u = 1 - (t < 0 ? 0 : (t > 1 ? 1 : t));
-  return 1 - u * u;
-}
 
 /* Reads the indicator's actual rendered transform (translate + scale)
    straight off its computed matrix. Used only when a travel animation is
@@ -907,7 +884,7 @@ function renderBottomNav(activeId){
     if (spa && t.spaPath) href = '#' + t.spaPath;
     const ariaCurrent = active ? ' aria-current="page"' : '';
     return `<a class="${cls}" href="${href}" data-spa-path="${t.spaPath || ''}"${ariaCurrent}>
-      <span class="bn-ico">${ico}</span>
+      <span class="bn-ico" aria-hidden="true">${ico}</span>
       <span class="bn-label">${t.label}</span>
     </a>`;
   }).join('');
@@ -963,7 +940,7 @@ function fillMoreSheetList(activeId){
     if (spa && t.spaPath) href = '#' + t.spaPath;
     const ico = navIcon(t.iconKey, isActive);
     return `<a class="more-sheet-item${isActive ? ' active' : ''}" href="${href}" data-spa-path="${t.spaPath || ''}">
-      <span class="more-sheet-item-ico">${ico}</span>
+      <span class="more-sheet-item-ico" aria-hidden="true">${ico}</span>
       <span class="more-sheet-item-label">${t.label}</span>
       <svg class="more-sheet-item-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
     </a>`;
@@ -984,33 +961,15 @@ function fillMoreSheetList(activeId){
 
 let _moreSheetHideTimer = null;
 
-function openMoreSheet(activeId){
-  ensureBottomNavDOM();
-  const overlay = document.getElementById('more-overlay');
-  const sheet = document.getElementById('more-sheet');
-  if(!overlay || !sheet) return;
-  overlay.__closeFn = closeMoreSheet;
-  // Cancel any pending hide-after-transition timer from a just-closed sheet —
-  // otherwise a rapid close→reopen (tap close, immediately tap "بیشتر" again)
-  // leaves that timer alive, and it later fires `hidden = true` on the sheet
-  // we just reopened, making it silently disappear a moment after opening.
-  if(_moreSheetHideTimer){ clearTimeout(_moreSheetHideTimer); _moreSheetHideTimer = null; }
-  fillMoreSheetList(activeId);
-  overlay.hidden = false;
-  sheet.hidden = false;
-  requestAnimationFrame(() => {
-    overlay.classList.add('show');
-    sheet.classList.add('show');
-  });
-  document.body.classList.add('more-open');
-  try{ window.__scrollLock && window.__scrollLock.lock(); }catch(_e){}
-}
 
 function closeMoreSheet(){
   const overlay = document.getElementById('more-overlay');
   const sheet = document.getElementById('more-sheet');
   if(overlay){ overlay.classList.remove('show'); }
-  if(sheet){ sheet.classList.remove('show'); }
+  if(sheet){
+    sheet.classList.remove('show');
+    if(sheet.__keyHandler){ document.removeEventListener('keydown', sheet.__keyHandler); sheet.__keyHandler = null; }
+  }
   document.body.classList.remove('more-open');
   try{ window.__scrollLock && window.__scrollLock.unlock(); }catch(_e){}
   if(_moreSheetHideTimer){ clearTimeout(_moreSheetHideTimer); }
@@ -1018,7 +977,15 @@ function closeMoreSheet(){
     _moreSheetHideTimer = null;
     if(overlay) overlay.hidden = true;
     if(sheet) sheet.hidden = true;
+    if(sheet && sheet.__returnFocus && sheet.__returnFocus.isConnected){ try{ sheet.__returnFocus.focus({preventScroll:true}); }catch(_e){} }
+    if(sheet) sheet.__returnFocus = null;
   }, 280);
+}
+
+/* True when the hash is a dashboard sub-page, e.g. #/dashboard?section=finance. */
+function isDashboardSectionHash(){
+  const h = String(location.hash || '');
+  return h.indexOf('#/dashboard') === 0 && /[?&]section=/.test(h);
 }
 
 function isBackRoute(path){
@@ -1029,6 +996,8 @@ function routeBackTarget(path, params){
   params = params || {};
   switch(path){
     case '/customer': {
+      /* Push sub-page (section=…): back returns to the customer detail. */
+      if(params.section) return {path:'/customer', params:{id:String(params.id)}};
       /* Opened from an invoice (fromInv): Back returns to that invoice, or to the
          invoice list if it no longer exists. Otherwise the existing behaviour. */
       if(params.fromInv != null && params.fromInv !== ''){
@@ -1041,6 +1010,10 @@ function routeBackTarget(path, params){
       return {path:'/customers'};
     }
     case '/invoice': {
+      /* Opened from a customer's invoices push list: return to that list. */
+      if(params.fromCustomer && ['invoices','payments','checks'].indexOf(params.fromSection) !== -1){
+        return {path:'/customer', params:{id:String(params.fromCustomer), section:params.fromSection}};
+      }
       /* If the invoice belongs to a customer, return to that customer rather
          than blindly returning to the invoice list. Otherwise use the list. */
       try{
@@ -1062,6 +1035,12 @@ function routeBackTarget(path, params){
     case '/locations':
       return {path:'/settings'};
     case '/watch':
+      /* Opened from a customer's watch list: return to that list, not the global one. */
+      if(params.fromCustomer){
+        return {path:'/customer', params: params.fromSection === 'watches'
+          ? {id:String(params.fromCustomer), section:'watches'}
+          : {id:String(params.fromCustomer)}};
+      }
       return {path:'/watches'};
     default:
       return {path:'/dashboard'};
@@ -1073,7 +1052,8 @@ function goAppBack(e){
   try{
     const cur = (typeof AppRouter !== 'undefined' && AppRouter.getCurrent) ? AppRouter.getCurrent() : null;
     const path = cur && cur.path ? cur.path : '/dashboard';
-    if(!isBackRoute(path)) return;
+    const dashSub = path === '/dashboard' && isDashboardSectionHash();
+    if(!isBackRoute(path) && !dashSub) return;
     const target = routeBackTarget(path, cur.params || {});
     if(typeof AppRouter !== 'undefined' && AppRouter.navigateBack){
       AppRouter.navigateBack(target.path, target.params || null);
@@ -1102,6 +1082,7 @@ function setHeaderTitle(text, opts){
   // back-navigation) instead of waiting for the next scroll event, so a
   // page opened already-scrolled doesn't flash a large title first.
   updateHeaderCondensedState();
+  ensureHeaderAddButton();
 }
 
 /* Continuous scroll-linked collapse (fixes the earlier snap/lag): progress
@@ -1118,6 +1099,14 @@ function updateHeaderCondensedState(){
   const y = window.scrollY || window.pageYOffset || 0;
   const progress = Math.max(0, Math.min(1, y / HEADER_COLLAPSE_RANGE));
   header.style.setProperty('--header-progress', String(progress));
+  const condensed = progress >= 0.5;
+  header.classList.toggle('header-condensed', condensed);
+  const date = header.querySelector('#header-date');
+  if(date && header.classList.contains('header-root')){
+    const fullText = date.dataset.fullText || date.textContent || '';
+    const shortText = date.dataset.shortText || '';
+    date.textContent = condensed && shortText ? shortText : fullText;
+  }
 }
 
 /* iOS Large Title collapse: the header starts large (Phase 6). As the page
@@ -1157,12 +1146,54 @@ function ensureHeaderDate(){
     const now = new Date();
     const weekday = FA_WEEKDAYS[now.getDay()] || '';
     const dayStr = (typeof enToFaDigits === 'function') ? enToFaDigits(String(jd)) : String(jd);
+    const monthStr = (typeof enToFaDigits === 'function') ? enToFaDigits(String(jm)) : String(jm);
     const yearStr = (typeof enToFaDigits === 'function') ? enToFaDigits(String(jy)) : String(jy);
-    el.textContent = weekday
+    const fullText = weekday
       ? (weekday + '، ' + dayStr + ' ' + monthName + ' ' + yearStr)
       : (dayStr + ' ' + monthName + ' ' + yearStr);
+    el.dataset.fullText = fullText;
+    // Condensed header: same Persian order as the full date (day, month name, year),
+    // written right-to-left, instead of a slash-separated numeric string.
+    el.dataset.shortText = dayStr + ' ' + monthName + ' ' + yearStr;
+    const header = el.closest('header');
+    el.textContent = header && header.classList.contains('header-condensed')
+      ? el.dataset.shortText
+      : fullText;
   }catch(e){
     el.textContent = '';
+  }
+}
+
+/* Header «+» (trailing edge). Mirrors the legacy #fab: visibility follows
+   fab.style.display, and a click calls the view's fab.onclick, so the
+   existing view handlers keep working unchanged. */
+function ensureHeaderAddButton(){
+  const header = document.querySelector('header');
+  const fab = document.getElementById('fab');
+  if(!header || !fab) return;
+  let btn = header.querySelector('.hdr-add');
+  if(!btn){
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hdr-btn hdr-add';
+    btn.setAttribute('aria-label', 'افزودن');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    btn.addEventListener('click', function(){
+      const f = document.getElementById('fab');
+      if(f && typeof f.onclick === 'function') f.onclick.call(f);
+    });
+    header.appendChild(btn);
+  }
+  const d0 = fab.style.display;
+  btn.hidden = !(d0 && d0 !== 'none');
+  if(!ensureHeaderAddButton._observed){
+    ensureHeaderAddButton._observed = true;
+    new MutationObserver(function(){
+      const b = document.querySelector('header .hdr-add');
+      if(!b) return;
+      const d = fab.style.display;
+      b.hidden = !(d && d !== 'none');
+    }).observe(fab, { attributes: true, attributeFilter: ['style'] });
   }
 }
 
@@ -1194,7 +1225,9 @@ function ensureAppBackButton(activeId, routePath){
   // rendered on any route. activeId is the one signal the router actually
   // updates per navigation, so it's the only correct check here.
   const isDash = !activeId || activeId === 'dashboard';
-  const showBack = !isDash && isBackRoute(routePath || '');
+  // Dashboard sub-pages (#/dashboard?section=…) are pushed from the home screen and show a back button.
+  const dashSection = isDashboardSectionHash();
+  const showBack = (!isDash && isBackRoute(routePath || '')) || (dashSection && routePath === '/dashboard');
 
   if(!showBack){
     if(existing) existing.remove();
@@ -1208,9 +1241,9 @@ function ensureAppBackButton(activeId, routePath){
 
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'app-back';
+  btn.className = 'app-back hdr-btn';
   btn.setAttribute('aria-label', 'بازگشت');
-  btn.innerHTML = '<span class="app-back-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 5-7 7 7 7"/></svg></span><span class="app-back-txt">بازگشت</span>';
+  btn.innerHTML = '<span class="app-back-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"><path d="' + (document.documentElement.dir === 'rtl' ? 'm9.5 5 7 7-7 7' : 'm14.5 5-7 7 7 7') + '"/></svg></span><span class="app-back-txt">بازگشت</span>';
   btn.addEventListener('click', goAppBack);
   header.insertBefore(btn, header.firstChild);
   header.classList.add('has-back');
@@ -1312,23 +1345,8 @@ function bindPullToRefresh(){
   }
 }
 
-function getQueryParam(name){
-  try{
-    return new URLSearchParams(window.location.search).get(name);
-  }catch(e){
-    return null;
-  }
-}
 
 
-function pageShellNote(title, detail){
-  return `
-    <h2 class="section-title">${title}</h2>
-    <div class="page-skeleton-note">
-      ${detail || 'این صفحه در مرحله ۱ فقط اسکلت معماری است. امکانات کامل در مراحل بعد منتقل می‌شوند.'}
-    </div>
-  `;
-}
 
 function waitForCrmDataLoad() {
   return new Promise(function (resolve) {
@@ -1351,6 +1369,8 @@ function waitForCrmDataLoad() {
         if (retrying) return;
         retrying = true;
         btn.disabled = true;
+        btn.classList.add('is-loading');
+        btn.setAttribute('aria-busy', 'true');
         btn.textContent = 'در حال تلاش…';
         Promise.resolve()
           .then(function () {
@@ -1381,7 +1401,7 @@ async function bootSpaShell() {
       if (pinConfigured) {
         if (!window.pinLock || typeof window.pinLock.ensureUnlocked !== 'function') {
           document.body.innerHTML =
-            '<div style="padding:24px;text-align:center;font-family:sans-serif;direction:rtl;">قفل PIN فعال است اما ماژول قفل بارگذاری نشد. صفحه را دوباره باز کنید.</div>';
+            '<div style="padding:24px;text-align:center;font-family:inherit;direction:rtl;">قفل PIN فعال است اما ماژول قفل بارگذاری نشد. صفحه را دوباره باز کنید.</div>';
           return;
         }
         await window.pinLock.ensureUnlocked();
@@ -1391,7 +1411,7 @@ async function bootSpaShell() {
     } catch (pinErr) {
       console.error('pin lock gate failed', pinErr);
       document.body.innerHTML =
-        '<div style="padding:24px;text-align:center;font-family:sans-serif;direction:rtl;">خطا در قفل PIN. صفحه را دوباره باز کنید.</div>';
+        '<div style="padding:24px;text-align:center;font-family:inherit;direction:rtl;">خطا در قفل PIN. صفحه را دوباره باز کنید.</div>';
       return;
     }
 
@@ -1431,24 +1451,6 @@ async function bootSpaShell() {
       return;
     }
 
-    function spaActiveIdFromPath(path) {
-      if (path === '/' || path === '/dashboard') return 'dashboard';
-      if (path === '/products') return 'products';
-      if (path === '/inventory') return 'inventory';
-      if (path === '/reports') return 'reports';
-      if (path === '/customers' || path === '/customer') return 'customers';
-      if (path === '/payments') return 'payments';
-      if (path === '/invoices' || path === '/invoice') return 'invoices';
-      if (path === '/suppliers' || path === '/supplier') return 'suppliers';
-      if (path === '/visits') return 'visits';
-      if (path === '/prospects' || path === '/prospect' || path === '/prospect-routes' || path === '/evaluation') return 'prospects';
-      if (path === '/watches' || path === '/watch') return 'watches';
-      if (path === '/checks') return 'checks';
-      if (path === '/game') return 'game';
-      if (path === '/settings') return 'settings';
-      if (path === '/more') return 'more';
-      return 'dashboard';
-    }
 
     /* Per-route nav titles — iOS large-title convention: the tab bar labels
        already used for BOTTOM_NAV_ITEMS/MORE_NAV_ITEMS are reused for list

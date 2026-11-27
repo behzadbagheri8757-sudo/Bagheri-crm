@@ -94,8 +94,8 @@ function invoiceDocHtml(inv, cust, forPrint){
         ${cust&&cust.phone?`<div>تماس: ${esc(cust.phone)}</div>`:''}
         ${cust&&cust.address?`<div>آدرس: ${esc(cust.address)}</div>`:''}
       </div>
-      <table class="inv-table">
-        <thead><tr><th>ردیف</th><th>شرح کالا</th><th>تعداد</th><th>قیمت واحد</th><th>مبلغ</th></tr></thead>
+      <table class="inv-table" aria-label="اقلام فاکتور">
+        <thead><tr><th scope="col">ردیف</th><th scope="col">شرح کالا</th><th scope="col">تعداد</th><th scope="col">قیمت واحد</th><th scope="col">مبلغ</th></tr></thead>
         <tbody>${itemRows}</tbody>
       </table>
       <table class="inv-totals">
@@ -124,21 +124,6 @@ function invoiceDocHtml(inv, cust, forPrint){
 }
 
 /** Directory URL of the current HTML page (handles GitHub Pages project paths) */
-function getPageDirUrl(){
-  try{
-    const u = new URL(window.location.href);
-    let path = u.pathname || '/';
-    const last = path.split('/').pop() || '';
-    if(/\.[a-zA-Z0-9]+$/.test(last)){
-      path = path.substring(0, path.lastIndexOf('/') + 1);
-    }else if(!path.endsWith('/')){
-      path = path + '/';
-    }
-    return u.origin + path;
-  }catch(e){
-    return (document.baseURI || window.location.href || '').replace(/[^/]+$/, '') || './';
-  }
-}
 
 /** Absolute URL for a project-relative asset.
  * Uses document.baseURI (browser-native base-URL resolution) instead of manually
@@ -309,8 +294,8 @@ function statementDocHtml(c, forPrint){
         ${c.phone?`<div>تماس: ${esc(c.phone)}</div>`:''}
         ${c.address?`<div>آدرس: ${esc(c.address)}</div>`:''}
       </div>
-      <table class="inv-table">
-        <thead><tr><th>تاریخ</th><th>شرح</th><th>بدهکار</th><th>بستانکار</th><th>مانده</th></tr></thead>
+      <table class="inv-table" aria-label="گردش حساب مشتری">
+        <thead><tr><th scope="col">تاریخ</th><th scope="col">شرح</th><th scope="col">بدهکار</th><th scope="col">بستانکار</th><th scope="col">مانده</th></tr></thead>
         <tbody>${rowsHtml || `<tr><td colspan="5" style="text-align:center;">تراکنشی ثبت نشده</td></tr>`}</tbody>
       </table>
       <table class="inv-totals">
@@ -670,6 +655,7 @@ function openAddCustomer(editId){
     </div>
     <div class="field"><label>آدرس (اختیاری)</label><input id="f-address" value="${c?esc(c.address||''):''}"></div>
     <div class="field"><label>یادداشت (اختیاری)</label><textarea id="f-note">${c?esc(c.note||''):''}</textarea></div>
+    <label class="pp-tx-toggle" for="f-oneoff"><input type="checkbox" id="f-oneoff" ${c&&c.oneOff?'checked':''}><span>مشتری یک‌بار‌مصرف (متفرقه)<small>فروش‌های پراکندهٔ آدم‌های مختلف زیر یک حساب؛ پیشنهاد و هشدار رفتاری ندارد و روی فاکتور «نام خریدار» می‌گیرد</small></span></label>
     <div class="field">
       <label>مانده حساب اولیه (تومان)${c?' — برای اصلاح مانده بعد از شروع کار با برنامه':''}</label>
       <input id="f-opening" type="text" inputmode="decimal" value="${c&&c.openingBalance?c.openingBalance:''}">
@@ -688,9 +674,10 @@ function openAddCustomer(editId){
       const address = document.getElementById('f-address').value.trim();
       const note = document.getElementById('f-note').value.trim();
       const openingBalance = numVal(document.getElementById('f-opening'));
+      const oneOff = !!document.getElementById('f-oneoff').checked;
       const liveCustomer = customerId ? data.customers.find(x=>x.id===customerId) : null;
-      if(liveCustomer){ liveCustomer.ownerName=ownerName; liveCustomer.name=name; liveCustomer.phone=phone; liveCustomer.region=region; liveCustomer.route=route; liveCustomer.address=address; liveCustomer.note=note; liveCustomer.openingBalance=openingBalance; }
-      else{ data.customers.push({id:uid(), name, ownerName, phone, region, route, address, note, openingBalance, visits:[], active:true}); }
+      if(liveCustomer){ liveCustomer.ownerName=ownerName; liveCustomer.name=name; liveCustomer.phone=phone; liveCustomer.region=region; liveCustomer.route=route; liveCustomer.address=address; liveCustomer.oneOff=oneOff; liveCustomer.note=note; liveCustomer.openingBalance=openingBalance; }
+      else{ data.customers.push({id:uid(), name, ownerName, phone, region, route, address, note, openingBalance, visits:[], active:true, oneOff}); }
       await saveData(); closeModal();
       if(liveCustomer) openCustomerDetail(liveCustomer.id);
       else render();
@@ -742,10 +729,21 @@ const TX_METHOD_CHIPS = [
   { value:'discount', label:'تخفیف' },
   { value:'return', label:'برگشت از فروش' },
 ];
-function openAddTransaction(cid){
+function openAddTransaction(cid, opts){
+  opts = opts || {};
+  // وعدهٔ پرداخت: اگر از «دریافت شد» آمده باشیم promiseId داریم؛ وگرنه اگر مشتری وعدهٔ فعال دارد،
+  // یک سوییچ (پیش‌فرض روشن) می‌پرسد این پرداخت همان وعده را انجام می‌دهد یا نه.
+  // بدون وعده، رفتار این تابع دقیقاً مثل قبل است.
+  const PP = (typeof PaymentPromises !== 'undefined') ? PaymentPromises : null;
+  const fromPromise = (PP && opts.promiseId) ? PP.byId(opts.promiseId) : null;
+  const promiseTarget = (fromPromise && fromPromise.status==='pending' && fromPromise.customerId===cid)
+    ? fromPromise : (PP && !opts.promiseId && !isOneOffCustomer(data.customers.find(x=>x.id===cid)) ? PP.active(cid) : null);
+  const promiseForced = !!(fromPromise && promiseTarget===fromPromise);
+  let linkPromise = true;
+  const PROMISE_METHODS = ['cash','card','transfer'];
   // وضعیت فرم بین رندرهای مجدد شیت نگه داشته می‌شود.
   let method = '';
-  let amountStr = '';
+  let amountStr = (promiseForced && promiseTarget.amount>0) ? String(promiseTarget.amount) : '';
   let dateStr = todayISO();
   let noteStr = '';
   let selectedInvoiceId = '';
@@ -839,17 +837,25 @@ function openAddTransaction(cid){
     `;
   }
 
+  function promiseRowHtml(){
+    if(!promiseTarget || !PROMISE_METHODS.includes(method)) return '';
+    const label = (PP.amountLabel(promiseTarget)) + ' · ' + faDate(promiseTarget.promiseDate);
+    if(promiseForced) return `<div class="pp-tx-note">پرداخت وعدهٔ ثبت‌شده: ${esc(label)}</div>`;
+    return `<label class="pp-tx-toggle"><input type="checkbox" id="f-link-promise" ${linkPromise?'checked':''}><span>این پرداخت، وعدهٔ ثبت‌شده را انجام می‌دهد<small>${esc(label)}</small></span></label>`;
+  }
+
   function renderSheet(){
     openSheet(`
       <h3>ثبت تراکنش</h3>
       <div class="q-block">
         <div class="q-title">روش پرداخت</div>
-        <div class="chip-wrap">${TX_METHOD_CHIPS.map(o=>`<button type="button" class="chip-opt${method===o.value?' selected':''}" data-tx-method="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>
+        <div class="chip-wrap">${TX_METHOD_CHIPS.filter(o=>!promiseForced || PROMISE_METHODS.includes(o.value)).map(o=>`<button type="button" class="chip-opt${method===o.value?' selected':''}" data-tx-method="${esc(o.value)}">${esc(o.label)}</button>`).join('')}</div>
       </div>
       ${method ? `
         <div class="field"><label>تاریخ</label>${shamsiDateInputHTML('f-date', dateStr)}</div>
-        <div class="field"><label>مبلغ (تومان)</label><input id="f-amount" type="text" inputmode="decimal" value="${amountStr}"></div>
+        <div class="field"><label>مبلغ (تومان)</label><input id="f-amount" type="text" inputmode="decimal" value="${amountStr}" ${(method==='return' && returnRows.length)?'readonly':''}></div>
         <div class="field"><label>توضیح (اختیاری)</label><input id="f-note" value="${esc(noteStr)}"></div>
+        ${promiseRowHtml()}
         ${returnItemsSectionHtml()}
         <div class="btn-row"><button class="btn" id="save-tx">ثبت</button></div>
       ` : ''}
@@ -869,8 +875,17 @@ function openAddTransaction(cid){
     });
     if(!method) return;
     document.getElementById('f-date').addEventListener('input', e=>{ dateStr = e.target.value; });
-    document.getElementById('f-amount').addEventListener('input', e=>{ amountStr = e.target.value; });
+    if(method==='return'){
+      // Derived from the lines whenever they exist; cleared (and editable) when the last line is removed.
+      const derived = returnRows.reduce((sum, r)=> sum + (Number(r.qty)||0)*(Number(r.price)||0), 0);
+      amountStr = returnRows.length ? String(derived) : '';
+      const amountEl = document.getElementById('f-amount');
+      if(amountEl){ amountEl.value = amountStr; amountEl.readOnly = returnRows.length > 0; }
+    }
+    document.getElementById('f-amount').addEventListener('input', e=>{ if(method==='return' && returnRows.length) return; amountStr = e.target.value; });
     document.getElementById('f-note').addEventListener('input', e=>{ noteStr = e.target.value; });
+    const linkBox = document.getElementById('f-link-promise');
+    if(linkBox) linkBox.addEventListener('change', e=>{ linkPromise = !!e.target.checked; });
 
     const invoiceSelect = document.getElementById('f-return-invoice');
     if(invoiceSelect){
@@ -905,15 +920,25 @@ function openAddTransaction(cid){
       row.price = defaultReturnPrice(row.productId);
       renderSheet();
     }));
+    // Live amount: whenever a return line changes, the amount is recomputed from the lines right away.
+    const syncReturnAmount = ()=>{
+      if(method!=='return') return;
+      amountStr = returnRows.length ? String(returnRows.reduce((sum, r)=> sum + (Number(r.qty)||0)*(Number(r.price)||0), 0)) : '';
+      const amountEl = document.getElementById('f-amount');
+      if(amountEl){ amountEl.value = amountStr; amountEl.readOnly = returnRows.length > 0; }
+    };
     document.querySelectorAll('.ret-qty').forEach(el=>el.addEventListener('input', e=>{
       returnRows[e.target.dataset.ridx].qty = parseFloat(faToEnDigits(e.target.value))||0;
+      syncReturnAmount();
     }));
     document.querySelectorAll('.ret-price').forEach(el=>el.addEventListener('input', e=>{
       returnRows[e.target.dataset.ridx].price = parseFloat(faToEnDigits(e.target.value))||0;
+      syncReturnAmount();
     }));
     document.querySelectorAll('[id^="ret-del-"]').forEach(btn=>{
       btn.addEventListener('click', ()=>{
         returnRows.splice(parseInt(btn.dataset.ridx,10), 1);
+        if(method==='return' && !returnRows.length) amountStr = '';
         renderSheet();
       });
     });
@@ -924,6 +949,7 @@ function openAddTransaction(cid){
         const date = dateStr || todayISO();
         const note = (noteStr||'').trim();
         if(amount<=0){ showToast('مبلغ رو وارد کن'); throw new Error('validation'); }
+        if(date > todayISO()){ showToast('تاریخ تراکنش نمی‌تواند بعد از امروز باشد'); throw new Error('validation'); }
 
         let returnItems = [];
         let returnInvoiceId;
@@ -965,9 +991,9 @@ function openAddTransaction(cid){
           }
 
           const expectedReturnAmount = returnItems.reduce((s,ri)=>s+(ri.qty*(ri.price||0)),0);
-          if(expectedReturnAmount>0 && Math.abs(expectedReturnAmount-amount)>1){
-            const proceedAmount = await appConfirm('⚠️ مبلغ واردشده با «مقدار × قیمت واحد» کالاهای برگشتی هم‌خوانی ندارد.\n\nمبلغ واردشده: '+toman(amount)+' تومان\nمبلغ منطقی طبق کالاها: '+toman(expectedReturnAmount)+' تومان\n\nمطمئنی می‌خوای همینطور ثبت کنی؟');
-            if(!proceedAmount) throw new Error('validation');
+          if(returnItems.length && Math.abs(expectedReturnAmount-amount)>0.5){
+            showToast('مبلغ برگشت باید برابر مجموع «مقدار × قیمت» کالاهای برگشتی باشد');
+            throw new Error('validation');
           }
         }
 
@@ -988,6 +1014,10 @@ function openAddTransaction(cid){
         const previousData = JSON.parse(JSON.stringify(data));
         try{
           data.payments.push(payment);
+          // وعده فقط همراه با پرداخت واقعی و در همین save به kept می‌رود (اتمیک با rollback بالا).
+          if(promiseTarget && PROMISE_METHODS.includes(method) && (promiseForced || linkPromise)){
+            PP.keep(data, promiseTarget.id, payment);
+          }
           if(method==='return' && returnItems.length){
             applyReturnStockEffects(returnItems, date, payment);
           }
@@ -1005,7 +1035,9 @@ function openAddTransaction(cid){
           }
         }
         closeModal();
-        openCustomerDetail(cid); showToast('ثبت شد');
+        // opts.stay: payment started from a list (dashboard «دریافت شد») → stay there for the next one.
+        if (opts.stay) render(); else openCustomerDetail(cid);
+        showToast('ثبت شد');
       });
     });
   }
@@ -1013,6 +1045,7 @@ function openAddTransaction(cid){
   renderSheet();
 }
 
+const EDITABLE_STANDALONE_METHODS = ['cash','card','transfer','discount'];
 function openEditStandalonePayment(cid, paymentId){
   const p = (data.payments||[]).find(x=>x.id===paymentId && x.customerId===cid);
   if(!p || p.invoiceId || p.method==='return' || !['cash','card','transfer','discount'].includes(p.method)) return;
@@ -1031,16 +1064,27 @@ function openEditStandalonePayment(cid, paymentId){
     <div class="field"><label>تاریخ</label>${shamsiDateInputHTML('ep-date', dateStr)}</div>
     <div class="field"><label>مبلغ (تومان)</label><input id="ep-amount" type="text" inputmode="decimal" value="${esc(amountStr)}"></div>
     <div class="field"><label>توضیح (اختیاری)</label><input id="ep-note" value="${esc(noteStr)}"></div>
+    <div id="ep-method-warn" class="ep-method-warn" role="alert" style="display:none;">تغییر بین «دریافت» و «تخفیف» روی سود گزارش‌شدهٔ مشتری اثر مستقیم می‌گذارد: تخفیف از سود کم می‌شود، دریافت نه.</div>
     <div class="btn-row"><button class="btn" id="ep-save">ذخیره</button><button class="btn danger secondary" id="ep-delete">حذف دریافت</button></div>
   `, {dirtyCheck:true});
-  document.getElementById('ep-method').addEventListener('change', e=>{ method=e.target.value; });
+  const originalWasDiscount = p.method === 'discount';
+  document.getElementById('ep-method').addEventListener('change', e=>{
+    method=e.target.value;
+    const warn=document.getElementById('ep-method-warn');
+    if(warn) warn.style.display = ((method==='discount') !== originalWasDiscount) ? '' : 'none';
+  });
   document.getElementById('ep-date').addEventListener('input', e=>{ dateStr=e.target.value; });
   document.getElementById('ep-amount').addEventListener('input', e=>{ amountStr=e.target.value; });
   document.getElementById('ep-note').addEventListener('input', e=>{ noteStr=e.target.value; });
   document.getElementById('ep-save').addEventListener('click', async e=>{
+    // Navigation happens only after withSubmitGuard has finished (window.__sheetSaveInFlight back to 0);
+    // doing it inside the guard is what made the route change get deferred.
+    let saved=false;
     await withSubmitGuard(e.currentTarget, async()=>{
       const amount=numVal(document.getElementById('ep-amount'));
       if(amount<=0){ showToast('مبلغ باید بیشتر از صفر باشد'); throw new Error('validation'); }
+      // Second check at save time: only the four independent methods may enter data.payments.
+      if(!EDITABLE_STANDALONE_METHODS.includes(method)){ showToast('نوع دریافت نامعتبر است'); throw new Error('validation'); }
       const previousData=JSON.parse(JSON.stringify(data));
       try{
         const livePayment = (data.payments||[]).find(x=>x.id===paymentId && x.customerId===cid);
@@ -1050,14 +1094,23 @@ function openEditStandalonePayment(cid, paymentId){
         // (بدون دست‌زدن به debtAllocations بقیهٔ دریافت‌ها؛ excludeId یعنی تخصیص قبلیِ
         // خودش در محاسبهٔ «مصرف‌شده» حساب نشود).
         if(typeof computeDebtAllocationForAmount === 'function'
-          && ['cash','card','transfer','discount'].includes(livePayment.method)){
+          && EDITABLE_STANDALONE_METHODS.includes(livePayment.method)){
           livePayment.debtAllocations = computeDebtAllocationForAmount(cid, livePayment.amount, livePayment.id);
         }
         await saveData();
       }catch(err){ restoreDataInPlace(previousData); throw err; }
-      closeModal();
-      openCustomerDetail(cid); render(); showToast('دریافت ویرایش شد');
+      saved=true;
     });
+    if(!saved) return; // failed save: stay on this page, keep the sheet open
+    closeModal();
+    if(location.hash.indexOf('#/payments') === 0){
+      // Edited from the payments list → open this customer's detail.
+      openCustomerDetail(cid);
+    } else {
+      // Edited from the customer detail → one refresh of the current page.
+      render();
+    }
+    showToast('دریافت ویرایش شد');
   });
   document.getElementById('ep-delete').addEventListener('click', async e=>{
     await withSubmitGuard(e.currentTarget, async()=>{
@@ -1814,9 +1867,9 @@ function openAddVisit(cid){
       VISIT_NEXT_ACTIONS.map(function (a) { return '<option value="' + esc(a) + '">' + esc(a) + '</option>'; }).join('') +
       '</select></div>' +
     '<div class="field" id="visit-note-wrap" style="display:none;margin-top:12px;"><label>یادداشت کوتاه (اختیاری)</label><input id="f-visit-note" placeholder="اختیاری" autocomplete="off"></div>' +
-    '<div class="field" id="closed-next-date-wrap" style="display:none;margin-top:12px;"><label>ویزیت بعدی</label><div id="closed-next-date-options" class="chip-wrap">' +
+    '<div class="field" id="closed-next-date-wrap" style="display:none;margin-top:12px;"><label>ویزیت بعدی (اختیاری)</label><div id="closed-next-date-options" class="chip-wrap">' +
       '<button type="button" class="chip-opt" data-next-days="1">فردا</button><button type="button" class="chip-opt" data-next-days="2">۲ روز دیگر</button><button type="button" class="chip-opt" data-next-days="3">۳ روز دیگر</button><button type="button" class="chip-opt" data-next-days="7">هفتهٔ بعد</button><button type="button" class="chip-opt" data-next-custom>تاریخ دلخواه</button></div>' +
-      '<div id="closed-next-custom" style="display:none;margin-top:8px;">' + shamsiDateInputHTML('f-next-visit-date', '') + '</div></div>' +
+      '<div id="closed-next-custom" style="display:none;margin-top:8px;">' + shamsiDateInputHTML('f-next-visit-date', '', { mode: 'calendar' }) + '</div></div>' +
     '<div class="btn-row visit-save-actions" id="visit-save-actions" style="display:none;margin-top:8px;">' +
       '<button type="button" class="btn" id="save-visit">ثبت و پایان</button>' +
       '<button type="button" class="btn secondary" id="save-visit-invoice" style="display:none;">ثبت و ایجاد فاکتور</button>' +
@@ -1858,11 +1911,19 @@ function openAddVisit(cid){
     if (saveActions) saveActions.style.display = late ? '' : 'none';
     if (saveInvoice) saveInvoice.style.display = state.step === 'outcome' && state.result === VISIT_RESULTS[0] && (state.offeredProducts || []).some(function (op) { return op && op.reaction === 'accepted'; }) ? '' : 'none';
     const closedNext = document.getElementById('closed-next-date-wrap');
-    if (closedNext) closedNext.style.display = state.step === 'closedFinish' ? '' : 'none';
+    // «ویزیت بعدی» (تاریخ): برای هر ویزیت اختیاری است، نه فقط «فروشگاه بسته بود» — داشبورد/صفحهٔ مشتری از روی آن یادآوری می‌دهند (js/visit-plan.js).
+    if (closedNext) closedNext.style.display = late ? '' : 'none';
   }
   const nextDateOptions = document.getElementById('closed-next-date-options');
   if (nextDateOptions) nextDateOptions.addEventListener('click', function (e) {
     const btn = e.target.closest('button'); if (!btn) return;
+    // Optional field: tapping the selected chip again clears the choice.
+    if (btn.classList.contains('selected')) {
+      btn.classList.remove('selected');
+      state.nextVisitDate = null;
+      const customOff = document.getElementById('closed-next-custom'); if (customOff) customOff.style.display = 'none';
+      return;
+    }
     const days = Number(btn.getAttribute('data-next-days'));
     if (days > 0) {
       const d = new Date(); d.setDate(d.getDate() + days);
@@ -1912,6 +1973,10 @@ function openAddVisit(cid){
           reaction: 'rejected',
           rejectionReason: op.rejectionReason,
         };
+      }
+      if (op.reaction === 'accepted') {
+        const q = Number(op.qty);
+        return (q > 0) ? { productId: op.productId, reaction: 'accepted', qty: q } : { productId: op.productId, reaction: 'accepted' };
       }
       return { productId: op.productId, reaction: op.reaction };
     });
@@ -2008,8 +2073,18 @@ function openAddVisit(cid){
           ? '<span class="vp-status is-' + sum.tone + '">' + esc(sum.text) + '</span>'
           : cycleBadge + (meta ? '<span class="vp-row-meta">' + esc(meta) + '</span>' : '')) +
       '</button>' +
+      (op && op.reaction === 'accepted' ? qtyControlHtml(pid, op) : '') +
       (op ? '<button type="button" class="vp-row-del" data-vp-del="' + esc(pid) + '" aria-label="حذف ' + esc(productLabel(pid)) + '">حذف</button>' : '') +
     '</div>';
+  }
+  function qtyControlHtml(pid, op){
+    const val = (op.qty != null && op.qty !== '') ? enToFaDigits(String(op.qty)) : '';
+    const id = esc(pid);
+    return '<span class="vp-qty" role="group" aria-label="تعداد قبول‌شده">' +
+      '<button type="button" class="vp-qty-step" data-vp-qty-pid="' + id + '" data-vp-qty-step="1" aria-label="افزایش تعداد">+</button>' +
+      '<input type="text" inputmode="decimal" class="vp-qty-input" data-vp-qty-pid="' + id + '" value="' + esc(val) + '" placeholder="تعداد" aria-label="تعداد">' +
+      '<button type="button" class="vp-qty-step" data-vp-qty-pid="' + id + '" data-vp-qty-step="-1" aria-label="کاهش تعداد">−</button>' +
+    '</span>';
   }
   function footerBack(target){
     return '<div class="vp-footer"><button type="button" class="vp-back visit-stage-back" data-back-step="' + esc(target) + '">بازگشت</button></div>';
@@ -2150,6 +2225,30 @@ function openAddVisit(cid){
         renderStage();
       });
     });
+    stage.querySelectorAll('[data-vp-qty-step]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        markDirty(btn);
+        const op = currentOffer(btn.getAttribute('data-vp-qty-pid'));
+        if (!op) return;
+        const next = Math.max(0, Math.round(((Number(op.qty) || 0) + Number(btn.getAttribute('data-vp-qty-step'))) * 1000) / 1000);
+        op.qty = next > 0 ? next : undefined;
+        // Update just this control in place: a full renderStage() replays the card's enter
+        // animation on every tap, which is the flicker.
+        const wrap = btn.closest('.vp-qty');
+        const inp = wrap ? wrap.querySelector('.vp-qty-input') : null;
+        if (inp) inp.value = op.qty != null ? enToFaDigits(String(op.qty)) : '';
+      });
+    });
+    stage.querySelectorAll('.vp-qty-input').forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        markDirty(inp);
+        const op = currentOffer(inp.getAttribute('data-vp-qty-pid'));
+        if (!op) return;
+        const v = parseFloat(faToEnDigits(inp.value));
+        op.qty = v > 0 ? v : undefined;
+        inp.value = op.qty != null ? enToFaDigits(String(op.qty)) : '';
+      });
+    });
     stage.querySelectorAll('[data-vp-del]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         markDirty(btn);
@@ -2191,6 +2290,8 @@ function openAddVisit(cid){
             state.offeredProducts = [];
             state.nextAction = null;
             state.nextVisitDate = null;
+            document.querySelectorAll('#closed-next-date-options .selected').forEach(function (b) { b.classList.remove('selected'); });
+            const customReset = document.getElementById('closed-next-custom'); if (customReset) customReset.style.display = 'none';
             state.step = 'closedFinish';
           } else {
             state.result = null;
@@ -2262,7 +2363,7 @@ function openAddVisit(cid){
   }
 
   async function persistVisit(auto){
-    if (state.kind === 'closed') {
+    {
       const customWrap = document.getElementById('closed-next-custom');
       const customSelected = !!(customWrap && customWrap.style.display !== 'none');
       if (customSelected && !(state.nextVisitDate && parseISODateParts(state.nextVisitDate))) {
@@ -2284,6 +2385,10 @@ function openAddVisit(cid){
     const date = (dateEl && dateEl.value) || todayISO();
     const time = (timeEl && timeEl.value) || nowHHMM();
     const note = noteEl ? String(noteEl.value || '').trim() : '';
+    if (state.nextVisitDate && state.nextVisitDate < date) {
+      showToast('تاریخ ویزیت بعدی نمی‌تواند قبل از تاریخ این ویزیت باشد');
+      return false;
+    }
 
     const offered = validOffered();
 
@@ -2295,7 +2400,7 @@ function openAddVisit(cid){
       result: state.result,
       ordered: state.result === VISIT_RESULTS[0],
     };
-    if (state.kind === 'closed' && state.nextVisitDate) visit.nextVisitDate = state.nextVisitDate;
+    if (state.nextVisitDate) visit.nextVisitDate = state.nextVisitDate;
     if (note) visit.note = note;
     if (state.kind !== 'closed' && state.nextAction && VISIT_NEXT_ACTIONS.indexOf(state.nextAction) >= 0) visit.nextAction = state.nextAction;
     if (offered.length) visit.offeredProducts = offered;
@@ -2485,14 +2590,31 @@ function openInvoiceForm(cid, editInv, opts){
       const prod = invoiceProduct(op.productId);
       if(!prod || prod.active===false) return;
       seen[op.productId] = true;
-      out.push({productId:op.productId, qty:1, price:prod.retail||prod.sell||0, discount:0});
+      const vq = Number(op.qty);
+      out.push({productId:op.productId, qty:(vq>0 ? vq : 1), price:prod.retail||prod.sell||0, discount:0});
     });
     return out;
   }
   const visitRows = (!editInv && opts && opts.visitId) ? visitAcceptedRows(opts.visitId) : [];
+  // قول تحویل → فاکتور («تحویل شد»): اقلام قول مثل انتخاب دستی هر ردیف می‌شوند (qty قول یا ۱، قیمت retail||sell).
+  // فقط‌خواندنی روی قول؛ اقلام حذف‌شده/غیرفعال رد می‌شوند. قول در همین saveData فاکتور «تحویل شد» می‌شود.
+  let deliverySkipped = 0;
+  function deliveryPrefillRows(deliveryId){
+    const dp = (typeof DeliveryPromises !== 'undefined') ? DeliveryPromises.byId(deliveryId) : null;
+    if(!dp || dp.status!=='pending' || dp.customerId!==cid) return [];
+    const out = [];
+    dp.items.forEach(it=>{
+      const prod = invoiceProduct(it.productId);
+      if(!prod || prod.active===false){ deliverySkipped++; return; }
+      out.push({productId:it.productId, qty:(it.qty>0 ? it.qty : 1), price:prod.retail||prod.sell||0, discount:0});
+    });
+    return out;
+  }
+  const deliveryRows = (!editInv && opts && opts.deliveryId) ? deliveryPrefillRows(opts.deliveryId) : [];
+  if(deliverySkipped) showToast('بعضی اقلام قول دیگر موجود/فعال نیستند و در فاکتور نیامدند');
   let rows = editInv
     ? editInv.items.map(it=>({productId:it.productId, qty:it.qty, price:it.price, discount:it.discount||0, buyPrice:it.buyPrice}))
-    : (visitRows.length ? visitRows : [{productId:'', qty:1, price:0, discount:0}]);
+    : (deliveryRows.length ? deliveryRows : (visitRows.length ? visitRows : [{productId:'', qty:1, price:0, discount:0}]));
   const cust = data.customers.find(c=>c.id===cid); // presentation only: Customer Context header
   // Presentation only: one-time per-sheet context map (last offer/reject, stock source,
   // relevant active watch, last purchase). Reads existing facts; never writes or recalculates.
@@ -2648,6 +2770,9 @@ function openInvoiceForm(cid, editInv, opts){
   let invoiceDateStr = editInv ? editInv.date : todayISO();
   let invoiceDueEnabled = !!(editInv && editInv.dueDate);
   let invoiceDueStr = (editInv && editInv.dueDate) ? String(editInv.dueDate).slice(0,10) : invoiceDateStr;
+  // نام خریدار: فقط برای مشتری یک‌بار‌مصرف («متفرقه») تا بدهی/فروش آدم‌های مختلف زیر یک حساب قاطی نشود.
+  const invoiceOneOff = isOneOffCustomer(data.customers.find(x=>x.id===cid));
+  let invoiceBuyerName = (editInv && editInv.buyerName) ? String(editInv.buyerName) : '';
   // فعال‌سازی ردیف جمع‌شده؛ renderSheet آن را تنظیم می‌کند (setActiveRow داخل scope همان است).
   let activateCollapsedRow = null;
   const qtyFocusPrevious = new Map();
@@ -2697,38 +2822,6 @@ function openInvoiceForm(cid, editInv, opts){
       </div>
     `;
   }
-  function productDropListHtml(idx, query){
-    const q = (query||'').trim();
-    const matches = p=>!q || (p.name||'').includes(q);
-    // Inactive products (active===false) excluded from NEW invoice product selector only.
-    const activeOnly = data.products.filter(p=>p.active!==false);
-    // Section 1 — this customer's most-purchased products; section 2 — everything else (max 40).
-    const frequent = frequentProducts().filter(matches);
-    const inFrequent = Object.create(null);
-    frequent.forEach(p=>{ inFrequent[p.id] = true; });
-    const others = activeOnly.filter(p=>matches(p) && !inFrequent[p.id]).slice(0, 40);
-    if(!frequent.length && !others.length) return `<div class="prod-drop-empty">کالایی پیدا نشد</div>`;
-    // Headings only when both sections exist; otherwise the list looks exactly as before.
-    if(frequent.length && others.length){
-      return `<div class="prod-drop-section-title">پرخرید این مشتری</div>` +
-        frequent.map(p=>productDropItemHtml(idx, p)).join('') +
-        `<div class="prod-drop-section-title">همه محصولات</div>` +
-        others.map(p=>productDropItemHtml(idx, p)).join('');
-    }
-    return (frequent.length ? frequent : others).map(p=>productDropItemHtml(idx, p)).join('');
-  }
-  function productDropPanelHtml(idx){
-    return `
-      <div class="prod-drop-panel">
-        <div class="prod-drop-search-wrap">
-          <input type="search" class="prod-drop-search" data-row="${idx}" placeholder="جستجوی کالا..." value="" autocomplete="off" enterkeyhint="search">
-        </div>
-        <div class="prod-drop-list">${productDropListHtml(idx, '')}</div>
-      </div>`;
-  }
-  function productDropItemsHtml(idx, query){
-    return productDropListHtml(idx, query);
-  }
 
   function itemsHtml(){
     return rows.map((r,idx)=>{
@@ -2749,7 +2842,7 @@ function openInvoiceForm(cid, editInv, opts){
         </div>
         <div class="inv-line-sub" data-row="${idx}" style="display:${prod?'flex':'none'}">
           <span class="inv-line-qtyrate">
-            <input type="text" inputmode="decimal" data-row="${idx}" class="row-qty inv-mini-input" aria-label="تعداد" value="${enToFaDigits(fmtQtyDisplay(r.qty||0))}">
+            <span class="inv-qty-stepper"><button type="button" class="inv-qty-step" data-row="${idx}" data-step="1" aria-label="اضافه کردن تعداد">+</button><input type="text" inputmode="decimal" data-row="${idx}" class="row-qty inv-mini-input" aria-label="تعداد" value="${enToFaDigits(fmtQtyDisplay(r.qty||0))}"><button type="button" class="inv-qty-step" data-row="${idx}" data-step="-1" aria-label="کم کردن تعداد">−</button></span>
             <span class="inv-line-x">×</span>
             <input type="text" inputmode="decimal" data-row="${idx}" class="row-price inv-mini-input inv-mini-input-price" aria-label="قیمت واحد" value="${esc(String(priceDisp))}">
             <span class="inv-line-unit">ت</span>
@@ -2841,6 +2934,8 @@ function openInvoiceForm(cid, editInv, opts){
     // other sheet in the app.
     const _prevScrollEl = document.querySelector('.inv-body') || document.querySelector('.sheet');
     const _prevScrollTop = _prevScrollEl ? _prevScrollEl.scrollTop : 0;
+    // Restore only into the same kind of scroll host (inv-body vs sheet).
+    const _prevScrollKind = _prevScrollEl && _prevScrollEl.classList.contains('inv-body') ? 'inv-body' : 'sheet';
     // No-Purchase Reason: expected SKUs missing from current basket (non-blocking)
     const basketPids = rows.map(function(r){ return r.productId; }).filter(Boolean);
     const nprCandidatesInv = (typeof getNoPurchaseCandidates === 'function')
@@ -2856,7 +2951,7 @@ function openInvoiceForm(cid, editInv, opts){
     openSheet(`
       <div class="inv-sheet-v2">
         <div class="inv-header">
-          <button type="button" class="inv-header-btn" id="inv-cancel">لغو</button>
+          <button type="button" class="inv-header-btn" id="inv-cancel">انصراف</button>
           <div class="inv-header-title">
             <span class="inv-header-title-main">${editInv?'ویرایش فاکتور':'فاکتور جدید'}</span>
             <span class="inv-header-title-sub">${editInv?('#'+esc(String(editInv.number||'—'))):'پیش‌نویس'}</span>
@@ -2900,6 +2995,10 @@ function openInvoiceForm(cid, editInv, opts){
                 <span class="inv-row-label">تاریخ فاکتور</span>
                 ${shamsiDateInputHTML('f-date', invoiceDateStr)}
               </div>
+              ${invoiceOneOff ? `<div class="inv-row">
+                <label class="inv-row-label" for="f-buyer">نام خریدار <small>(اختیاری)</small></label>
+                <input type="text" id="f-buyer" class="inv-row-input" autocomplete="off" placeholder="مثلاً: آقای رضایی" value="${esc(invoiceBuyerName)}">
+              </div>` : ''}
               <div class="inv-row">
                 <label class="inv-row-label" for="f-due-toggle">سررسید پرداخت <small>(اختیاری)</small></label>
                 <input type="checkbox" class="inv-switch" id="f-due-toggle" role="switch" ${invoiceDueEnabled?'checked':''}>
@@ -2921,7 +3020,7 @@ function openInvoiceForm(cid, editInv, opts){
               <span class="inv-payment-total" id="inv-payment-total">${toman(cashPaid+cardPaid+transferPaid+checkAmount)} ت</span>
             </div>
 
-            <div class="inv-payment-actions" role="group" aria-label="روش دریافت">
+            <div class="inv-payment-actions segmented-control" role="group" aria-label="روش دریافت">
               <button type="button" class="inv-payment-action" data-payment-method="cash" aria-expanded="false">
                 <span class="inv-payment-action-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 9h18M7 14h.01M11 14h3"/></svg>
@@ -3031,8 +3130,13 @@ function openInvoiceForm(cid, editInv, opts){
     })();
     if(_prevScrollTop){
       const _newScrollEl = document.querySelector('.inv-body') || document.querySelector('.sheet');
-      if(_newScrollEl) _newScrollEl.scrollTop = _prevScrollTop;
+      const _newKind = _newScrollEl && _newScrollEl.classList.contains('inv-body') ? 'inv-body' : 'sheet';
+      if(_newScrollEl && _newKind === _prevScrollKind) _newScrollEl.scrollTop = _prevScrollTop;
     }
+    // The rebuilt markup carries the payment amounts as text, but the .is-filled class
+    // (which un-hides them, app.css) is only set by updateInvPaymentTotal(). Run it here so
+    // amounts stay visible after every re-render (e.g. switching the discount type).
+    updateInvPaymentTotal();
     updateSummary();
     // No-Purchase Reason chips (re-bound after every renderSheet rebuild)
     if(typeof bindNoPurchasePrompt === 'function') bindNoPurchasePrompt(cid);
@@ -3117,6 +3221,7 @@ function openInvoiceForm(cid, editInv, opts){
     }));
 
     function closeAllProductDrops(){
+      closeProductPicker();
       prodDropOpenRow = null;
       prodDropOpening = false;
       document.querySelectorAll('.prod-drop').forEach(d=>{
@@ -3145,7 +3250,8 @@ function openInvoiceForm(cid, editInv, opts){
         rows.splice(removedIdx, 1);
         invalidateInvoiceMetrics();
         if(emptyEl) emptyEl.remove();
-        // Add Item appends the transient row, so populated row indexes remain stable.
+        // Rows after the removed one shift down by one: keep the target on the same row.
+        if(removedIdx < idx) idx -= 1;
       }
 
       activeRowIndex = idx;
@@ -3158,70 +3264,95 @@ function openInvoiceForm(cid, editInv, opts){
       if(newActiveEl) newActiveEl.classList.add('is-active');
     }
 
-    function positionProductDrop(dropEl, anchorEl){
-      if(!dropEl || !anchorEl) return;
-      const margin = 10;
-      const rect = anchorEl.getBoundingClientRect();
-      const vv = window.visualViewport;
-      const vh = vv ? vv.height : window.innerHeight;
-      const vTop = vv ? vv.offsetTop : 0;
-      // Height cap: ~38% viewport, max 300px, min 180px
-      const maxH = Math.min(300, Math.max(180, Math.round(vh * 0.38)));
-      dropEl.style.left = margin + 'px';
-      dropEl.style.right = margin + 'px';
-      dropEl.style.width = 'auto';
-      dropEl.style.maxHeight = maxH + 'px';
-      const spaceBelow = (vTop + vh) - rect.bottom - 8;
-      const spaceAbove = rect.top - vTop - 8;
-      if(spaceBelow >= Math.min(maxH, 200) || spaceBelow >= spaceAbove){
-        dropEl.style.top = (rect.bottom + 4) + 'px';
-        dropEl.style.bottom = 'auto';
-        if(spaceBelow < maxH) dropEl.style.maxHeight = Math.max(160, spaceBelow) + 'px';
-      }else{
-        dropEl.style.bottom = (window.innerHeight - rect.top + 4) + 'px';
-        dropEl.style.top = 'auto';
-        if(spaceAbove < maxH) dropEl.style.maxHeight = Math.max(160, spaceAbove) + 'px';
+    // Product picker: a pushed layer INSIDE the invoice sheet (not a route, so the form
+      // state is untouched). Back returns to the same row; picking runs the existing
+      // selectProduct(). Pricing, stock and accounting rules are unchanged.
+      let pickerRow = null;
+      let pickerFilter = 'all';
+      let pickerQuery = '';
+      function customerLastProductIds(){
+        const out = []; const seen = Object.create(null);
+        (data.invoices||[]).filter(x=>x.customerId===cid).slice().reverse().forEach(inv=>(inv.items||[]).forEach(it=>{
+          if(it && it.productId && !seen[it.productId]){ seen[it.productId]=true; out.push(it.productId); }
+        }));
+        return out;
       }
-    }
-    function openProductDrop(idx){
-      idx = String(idx);
-      // Same row is a true toggle: tapping the product field again closes it.
-      // Do not rebuild the panel, which previously caused the close→reopen flash.
-      if(prodDropOpenRow === idx){
-        closeAllProductDrops();
-        return;
+      function customerVisitOfferIds(){
+        const vc = data.customers.find(c=>c.id===cid);
+        const visits = vc && Array.isArray(vc.visits) ? vc.visits : [];
+        const last = visits.slice().reverse().find(v=>v && Array.isArray(v.offeredProducts) && v.offeredProducts.length);
+        if(!last) return [];
+        const seen = Object.create(null); const out = [];
+        last.offeredProducts.forEach(op=>{ if(op && op.productId && !seen[op.productId]){ seen[op.productId]=true; out.push(op.productId); } });
+        return out;
       }
-      if(prodDropOpening) return;
-      prodDropOpening = true;
-      try{
-        const dropEl = document.querySelector(`.prod-drop[data-row="${idx}"]`);
-        const anchor = document.querySelector(`.row-product-search[data-row="${idx}"]`);
-        if(!dropEl || !anchor) return;
-        // Close others first
-        document.querySelectorAll('.prod-drop').forEach(d=>{
-          if(d === dropEl) return;
-          d.hidden = true;
-          d.classList.remove('is-open');
-          d.innerHTML = '';
-        });
-        dropEl.innerHTML = productDropPanelHtml(idx);
-        dropEl.hidden = false;
-        dropEl.classList.add('is-open');
-        positionProductDrop(dropEl, anchor);
+      function pickerItems(){
+        const q = String(pickerQuery||'').trim();
+        const matches = p=>!q || (p.name||'').includes(q);
+        if(pickerFilter==='frequent') return frequentProducts().filter(matches);
+        if(pickerFilter==='recent') return customerLastProductIds().map(invoiceProduct).filter(p=>p && p.active!==false && matches(p));
+        if(pickerFilter==='visit') return customerVisitOfferIds().map(invoiceProduct).filter(p=>p && p.active!==false && matches(p));
+        return data.products.filter(p=>p.active!==false && matches(p)).slice(0, 80);
+      }
+      function renderPickerList(){
+        const box = document.getElementById('inv-picker-list');
+        if(!box) return;
+        const list = pickerItems();
+        box.innerHTML = list.length
+          ? list.map(p=>productDropItemHtml(pickerRow, p)).join('')
+          : '<div class="inv-picker-empty">کالایی برای این فیلتر پیدا نشد</div>';
+      }
+      function closeProductPicker(){
+        const layer = document.getElementById('inv-picker-layer');
+        if(layer) layer.remove();
+        prodDropOpenRow = null;
+        pickerRow = null;
+      }
+      
+function openProductDrop(idx){
+        idx = String(idx);
+        if(!rows[idx]) return;
+        closeProductPicker();
+        pickerRow = idx; pickerFilter = 'all'; pickerQuery = '';
         prodDropOpenRow = idx;
-        const search = dropEl.querySelector('.prod-drop-search');
-        const list = dropEl.querySelector('.prod-drop-list');
-        if(search && list){
-          // Keyboard only when user taps search — no auto-focus
-          search.addEventListener('input', ()=>{
-            list.innerHTML = productDropListHtml(idx, search.value);
-          });
-        }
-      }finally{
-        // Release re-entry guard after gesture settles
-        setTimeout(()=>{ prodDropOpening = false; }, 120);
+        const host = document.querySelector('.inv-sheet-v2') || document.querySelector('#modalRoot');
+        if(!host) return;
+        const layer = document.createElement('div');
+        layer.id = 'inv-picker-layer';
+        layer.className = 'inv-picker-layer';
+        layer.innerHTML =
+          '<div class="inv-picker-head">' +
+            '<button type="button" class="inv-picker-back" id="inv-picker-back">‹ بازگشت</button>' +
+            '<span class="inv-picker-title">انتخاب کالا</span>' +
+            '<span class="inv-picker-spacer" aria-hidden="true"></span>' +
+          '</div>' +
+          '<div class="lp-search-row"><div class="field lp-search"><input id="inv-picker-search" type="search" placeholder="جستجوی کالا..." autocomplete="off"></div></div>' +
+          '<div class="chip-row segmented-control" id="inv-picker-filters">' +
+            '<button type="button" class="chip active" data-pick-filter="all">همه</button>' +
+            '<button type="button" class="chip" data-pick-filter="frequent">پرخرید</button>' +
+            '<button type="button" class="chip" data-pick-filter="recent">آخرین خرید</button>' +
+            '<button type="button" class="chip" data-pick-filter="visit">پیشنهاد ویزیت</button>' +
+          '</div>' +
+          '<div class="inv-picker-list" id="inv-picker-list"></div>';
+        host.appendChild(layer);
+        layer.querySelector('#inv-picker-back').addEventListener('click', closeProductPicker);
+        layer.querySelector('#inv-picker-search').addEventListener('input', e=>{ pickerQuery = e.target.value; renderPickerList(); });
+        layer.querySelectorAll('[data-pick-filter]').forEach(btn=>btn.addEventListener('click', ()=>{
+          pickerFilter = btn.getAttribute('data-pick-filter');
+          layer.querySelectorAll('[data-pick-filter]').forEach(b=>b.classList.toggle('active', b===btn));
+          renderPickerList();
+        }));
+        document.getElementById('inv-picker-list').addEventListener('click', e=>{
+          const item = e.target.closest('.prod-drop-item');
+          if(!item) return;
+          const row = pickerRow;
+          const pid = item.getAttribute('data-pid');
+          closeProductPicker();
+          selectProduct(row, pid);
+        });
+        renderPickerList();
       }
-    }
+
     function selectProduct(idx, productId){
       const prod = invoiceProduct(productId);
       if(!prod) return;
@@ -3309,7 +3440,7 @@ function openInvoiceForm(cid, editInv, opts){
       document._invProdDropOutsideBound = true;
       document.addEventListener('pointerdown', function(e){
         document._invPickerTapPending = false;      // every new touch starts clean
-        if(e.target.closest('.prod-drop') || e.target.closest('.row-product-search')) return;
+        if(e.target.closest('.prod-drop') || e.target.closest('.row-product-search') || e.target.closest('#inv-picker-layer')) return;
         const active = document._invProdDropActive;
         if(!active || active.openRow == null) return;
         document._invPickerTapPending = true;       // this tap only closes the picker (see row click handler)
@@ -3317,6 +3448,20 @@ function openInvoiceForm(cid, editInv, opts){
       }, true);
     }
 
+    // Stepper (+ / −): same update path as typing in the quantity box.
+    document.querySelectorAll('.inv-qty-step').forEach(btn=>btn.addEventListener('click', e=>{
+      e.preventDefault();
+      const idx = btn.dataset.row;
+      if(!rows[idx]) return;
+      const step = Number(btn.dataset.step)||0;
+      const next = Math.max(0, Math.round(((rows[idx].qty||0) + step) * 1000) / 1000);
+      rows[idx].qty = next;
+      const inp = document.querySelector('.inv-line[data-row="'+idx+'"] .row-qty') || document.querySelector('.row-qty[data-row="'+idx+'"]');
+      if(inp) inp.value = enToFaDigits(fmtQtyDisplay(next));
+      invalidateInvoiceMetrics();
+      updateRowInfo(idx);
+      updateSummary();
+    }));
     document.querySelectorAll('.row-qty').forEach(el=>el.addEventListener('input', e=>{
       const idx = e.target.dataset.row;
       rows[idx].qty = parseFloat(faToEnDigits(e.target.value))||0;
@@ -3352,9 +3497,6 @@ function openInvoiceForm(cid, editInv, opts){
         btn.classList.remove('is-active');
         btn.setAttribute('aria-expanded','false');
       });
-    }
-    function paymentAmountFor(method){
-      return method==='cash' ? cashPaid : method==='card' ? cardPaid : method==='transfer' ? transferPaid : checkAmount;
     }
     function setPaymentAmount(method, amount){
       const value = Math.max(0, Number(amount)||0);
@@ -3470,6 +3612,8 @@ function openInvoiceForm(cid, editInv, opts){
       const w = document.getElementById('f-due-wrap');
       if(w) w.style.display = invoiceDueEnabled ? '' : 'none';
     });
+    const buyerEl = document.getElementById('f-buyer');
+    if(buyerEl) buyerEl.addEventListener('input', e=>{ invoiceBuyerName = e.target.value; });
     const dueDateEl = document.getElementById('f-due-date');
     if(dueDateEl) {
       const syncDueDate = e => { invoiceDueStr = String(e.target.value || '').slice(0,10); };
@@ -3504,6 +3648,7 @@ function openInvoiceForm(cid, editInv, opts){
       if(btn.disabled) return; // جلوگیری از ثبت دوباره با کلیک سریع/پی‌درپی
       btn.disabled = true;
       const date = document.getElementById('f-date').value || todayISO();
+      if(date > todayISO()){ btn.disabled = false; showToast('تاریخ فاکتور نمی‌تواند بعد از امروز باشد'); return; }
       // Optional due date: use the closure state updated by the toggle and date picker listeners.
       // A due date before the invoice date is rejected; a disabled toggle never persists dueDate.
       let invDueDate = '';
@@ -3530,17 +3675,23 @@ function openInvoiceForm(cid, editInv, opts){
 
       // Business validation: discount invariants must hold before any stock/payment
       // mutation or persistence. UI clamping is not sufficient protection.
-      const invalidRow = rows.find(r=> {
-        const gross = (Number(r.qty)||0) * (Number(r.price)||0);
-        const rowDiscount = Number(r.discount)||0;
-        return !(r.qty>0) || r.price<0 || rowDiscount<0 || rowDiscount>gross;
+      // Validate only the rows that will be persisted (validRows). Empty draft rows must not
+      // block the save, and must not contribute to the subtotal either.
+      const invalidRow = validRows.find(r=> {
+        const q = Number(r.qty);
+        const p = Number(r.price);
+        const d = (r.discount==null || r.discount==='') ? 0 : Number(r.discount);
+        if(!Number.isFinite(q) || q<=0) return true;      // qty must be a positive finite number
+        if(!Number.isFinite(p) || p<0) return true;       // price: finite and not negative
+        if(!Number.isFinite(d) || d<0) return true;       // discount: finite and not negative
+        return d > q*p;                                   // discount may not exceed the row's gross
       });
       if(invalidRow){
         showToast('مقادیر فاکتور نامعتبر است.\n\nتعداد باید بزرگ‌تر از صفر، قیمت و تخفیف نباید منفی باشند و تخفیف هر ردیف نباید از مبلغ همان ردیف بیشتر باشد.');
         btn.disabled = false;
         return;
       }
-      const invoiceSubtotal = rows.reduce((s,r)=>s + (Number(r.qty)||0)*(Number(r.price)||0) - (Number(r.discount)||0), 0);
+      const invoiceSubtotal = validRows.reduce((s,r)=>s + (Number(r.qty)||0)*(Number(r.price)||0) - (Number(r.discount)||0), 0);
       const normalizedDiscount = Number(discount);
       if(!Number.isFinite(normalizedDiscount) || normalizedDiscount<0){
         showToast('تخفیف کلی فاکتور نمی‌تواند منفی یا نامعتبر باشد.');
@@ -3630,6 +3781,7 @@ function openInvoiceForm(cid, editInv, opts){
 
         // ۲) به‌روزرسانی خود فاکتور با مقادیر جدید (همون id و شماره فاکتور حفظ می‌مونه)
         if(invDueDate) editInv.dueDate = invDueDate; else delete editInv.dueDate;
+        { const bn = invoiceOneOff ? String(invoiceBuyerName||'').trim() : ''; if(bn) editInv.buyerName = bn; else delete editInv.buyerName; }
         editInv.date = date; editInv.items = items; editInv.total = total; editInv.discount = discount; editInv.discountType = discountType;
         editInv.prevBalance = prevBalance; editInv.cashPaid = cashPaid; editInv.cardPaid = cardPaid;
         editInv.transferPaid = transferPaid; editInv.checkPaid = checkAmount; editInv.newBalance = newBalance;
@@ -3674,7 +3826,8 @@ function openInvoiceForm(cid, editInv, opts){
       }
 
       const newInv = {
-        id:uid(), number:null, customerId:cid, date, ...(invDueDate ? {dueDate: invDueDate} : {}), items, total, discount, discountType,
+        id:uid(), number:null, customerId:cid, date, ...(invDueDate ? {dueDate: invDueDate} : {}),
+        ...((invoiceOneOff && String(invoiceBuyerName||'').trim()) ? {buyerName: String(invoiceBuyerName).trim()} : {}), items, total, discount, discountType,
         prevBalance, cashPaid, cardPaid, transferPaid, checkPaid:checkAmount, newBalance,
         ...(opts.visitId ? {visitId: opts.visitId} : {}),
       };
@@ -3693,6 +3846,12 @@ function openInvoiceForm(cid, editInv, opts){
       }
       data.invoices.push(newInv);
       pushInvoicePayments(cid, newInv, cashPaid, cardPaid, transferPaid, checkAmount, checkDue, null);
+      // قول تحویل: فقط همراه فاکتور واقعی و در همین saveData «تحویل شد» می‌شود (rollback بالا شامل آن هم هست).
+      let deliveriesDone = 0;
+      if(typeof DeliveryPromises !== 'undefined'){
+        if(opts.deliveryId && DeliveryPromises.complete(data, opts.deliveryId, newInv).ok) deliveriesDone++;
+        deliveriesDone += DeliveryPromises.autoCompleteForInvoice(data, newInv).length;
+      }
       try{
         await saveData();
       }catch(e){
@@ -3719,7 +3878,7 @@ function openInvoiceForm(cid, editInv, opts){
           console.warn('Game hook failed:', e);
         }
       }
-      render(); showToast('فاکتور ثبت شد');
+      render(); showToast('فاکتور ثبت شد' + (deliveriesDone ? ' · قول تحویل انجام شد' : ''));
       openSheet(`
         <h3>فاکتور ثبت و توی حساب مشتری ذخیره شد</h3>
         <div class="empty">حالا می‌خوای همین فاکتور رو چاپ کنی، تصویرش رو بگیری یا فقط ذخیره بمونه؟</div>
@@ -4796,11 +4955,16 @@ function openSupplierDetail(sid){
   }
 
   // boot UI after DOM ready
-  if(document.readyState === 'loading'){
-    document.addEventListener('DOMContentLoaded', ensureQAUI);
-  }else{
-    // app init is async; delay slightly so body exists
-    setTimeout(ensureQAUI, 0);
+  // QA tool: localhost or ?qa=1 only. The five-tap shortcut is attached inside ensureQAUI, so it is gated too.
+  var _qaAllowed = location.hostname === 'localhost' || location.hostname === '127.0.0.1' ||
+                   location.search.indexOf('qa=1') !== -1;
+  if(_qaAllowed){
+    if(document.readyState === 'loading'){
+      document.addEventListener('DOMContentLoaded', ensureQAUI);
+    }else{
+      // app init is async; delay slightly so body exists
+      setTimeout(ensureQAUI, 0);
+    }
   }
 })();
 

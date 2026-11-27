@@ -291,6 +291,16 @@ function runIntelligenceRestoreTx(db, bundle){
   });
 }
 
+/* v117: the Intelligence modules keep their own in-memory state; after a Restore it must become exactly the restored
+   snapshot (epoch-guarded inside each module, so a late hydration can never bring the old rows back). */
+function _replaceIntelligenceModuleState(bundle){
+  try{
+    if(typeof replaceAllOccurrences==='function') replaceAllOccurrences(Array.isArray(bundle.occurrences) ? bundle.occurrences : []);
+    if(typeof replaceAllFeedback==='function') replaceAllFeedback(Array.isArray(bundle.seller_feedback) ? bundle.seller_feedback : []);
+    if(typeof replaceAllBaselines==='function') replaceAllBaselines(Array.isArray(bundle.baseline_cache) ? bundle.baseline_cache : []);
+  }catch(e){ console.warn('intelligence module state refresh failed', e); }
+}
+
 async function restoreIntelligenceBundle(bundle){
   if(!bundle || typeof bundle !== 'object') return false;
   if(!Array.isArray(bundle.occurrences) && !Array.isArray(bundle.seller_feedback) && !Array.isArray(bundle.baseline_cache)){
@@ -328,6 +338,7 @@ async function restoreIntelligenceBundle(bundle){
         localStorage.setItem(INTELLIGENCE_LS_KEYS.baseline_cache, JSON.stringify(baseMap));
         localStorage.setItem(INTELLIGENCE_LS_KEYS.seller_acks, JSON.stringify(Array.isArray(bundle.seller_acks) ? bundle.seller_acks : []));
         if(typeof replaceAllAcks==='function') replaceAllAcks(Array.isArray(bundle.seller_acks) ? bundle.seller_acks : []);
+        _replaceIntelligenceModuleState(bundle);
       }
     }catch(lsErr){
       console.warn('intelligence localStorage mirror refresh failed', lsErr);
@@ -793,6 +804,35 @@ function validateBackupShape(parsed){
       if(!linked || String(linked.customerId)!==String(chk.customerId)){ validateBackupShape.lastError='چک به فاکتور مشتری دیگری متصل شده است.'; return false; }
     }
   }
+  // Payment promises — presence-triggered: absent on older backups (valid; normalizeData() defaults to []).
+  if(parsed.paymentPromises != null){
+    if(!Array.isArray(parsed.paymentPromises) || !_uniqueIds(parsed.paymentPromises)) return false;
+    for(const pp of parsed.paymentPromises){
+      if(!customerIds.has(String(pp.customerId))) return false;
+      if(!_isIsoDateOnly(pp.date) || !_isIsoDateOnly(pp.promiseDate)) return false;
+      if(typeof pp.amount !== 'number' || !Number.isFinite(pp.amount) || pp.amount < 0) return false;
+      if(!['pending','kept','broken','superseded'].includes(pp.status)) return false;
+      if(pp.keptAmount != null && (typeof pp.keptAmount !== 'number' || !Number.isFinite(pp.keptAmount) || pp.keptAmount < 0)) return false;
+      if(pp.keptAt != null && !_isIsoTimestamp(pp.keptAt)) return false;
+    }
+  }
+  // Delivery promises — presence-triggered like paymentPromises. productId/invoiceId are NOT FKs here on purpose:
+  // items carry a name snapshot, and a later-deleted product/invoice must not make a backup unrestorable.
+  if(parsed.deliveryPromises != null){
+    if(!Array.isArray(parsed.deliveryPromises) || !_uniqueIds(parsed.deliveryPromises)) return false;
+    for(const dp of parsed.deliveryPromises){
+      if(!customerIds.has(String(dp.customerId))) return false;
+      if(!_isIsoDateOnly(dp.date) || !_isIsoDateOnly(dp.deliveryDate)) return false;
+      if(!['pending','done','cancelled'].includes(dp.status)) return false;
+      if(!Array.isArray(dp.items)) return false;
+      for(const it of dp.items){
+        if(!it || typeof it !== 'object' || !it.productId) return false;
+        if(typeof it.qty !== 'number' || !Number.isFinite(it.qty) || it.qty < 0) return false;
+      }
+      if(dp.invoiceId != null && typeof dp.invoiceId !== 'string') return false; // metadata only (an invoice may be deleted later)
+      if(dp.doneAt != null && !_isIsoTimestamp(dp.doneAt)) return false;
+    }
+  }
   if(schema>=3){
     const layerIds=new Set();
     for(const l of parsed.inventoryLayers){
@@ -896,6 +936,7 @@ async function restoreIntelligenceBundleStrict(bundle){
   localStorage.setItem(INTELLIGENCE_LS_KEYS.baseline_cache,JSON.stringify(baseMap));
   localStorage.setItem(INTELLIGENCE_LS_KEYS.seller_acks,JSON.stringify(bundle.seller_acks||[]));
   if(typeof replaceAllAcks==='function') replaceAllAcks(bundle.seller_acks||[]);
+  _replaceIntelligenceModuleState(bundle);
   return true;
 }
 
@@ -981,18 +1022,21 @@ async function _recoverPendingRestoreJournal(){
     await dbDelete(RESTORE_JOURNAL_KEY);
     return {ok:true,recovered:true};
   }catch(e){
-    console.warn('Pending restore recovery failed; preserving journal under restoreJournal_failed and allowing boot',e);
+    // FAIL CLOSED (audit P1): a failed recovery leaves the stores in a mixed state, so the
+    // CRM must not start on it. The active journal is KEPT so the next boot / Retry
+    // (loadData() calls this again first) re-attempts recovery. A diagnostic copy is
+    // archived under restoreJournal_failed, but that copy never clears the block.
+    console.error('Pending restore recovery failed; blocking CRM start until recovery succeeds',e);
     try{
       await dbPut(RESTORE_JOURNAL_FAILED_KEY, JSON.stringify({
         failedAt:new Date().toISOString(),
         error:String(e && e.message || e),
         journal:journal
       }));
-      await dbDelete(RESTORE_JOURNAL_KEY);
     }catch(moveErr){
-      console.error('Failed to archive restore journal failure; allowing boot anyway',moveErr);
+      console.error('Failed to archive restore journal diagnostics',moveErr);
     }
-    return {ok:true, recovered:false, failed:true};
+    throw new Error('Restore recovery did not complete; startup blocked. Retry to recover. ('+String(e && e.message || e)+')');
   }
 }
 
@@ -1065,7 +1109,7 @@ async function _restoreParsedBackup(parsed){
       try{ window.__bagheriRestoreRecoveryBlocked = true; }catch(_e){}
       try{
         if(typeof document !== 'undefined' && document.body){
-          document.body.innerHTML = '<div style="padding:28px 18px;text-align:center;direction:rtl;font-family:sans-serif;"><h2>بازیابی کامل نشد</h2><p style="line-height:1.8">برای جلوگیری از کار روی داده‌ی ناهماهنگ، برنامه متوقف شد. برنامه را دوباره باز کنید تا بازیابی ایمن خودکار انجام شود.</p></div>';
+          document.body.innerHTML = '<div style="padding:28px 18px;text-align:center;direction:rtl;font-family:inherit;"><h2>بازیابی کامل نشد</h2><p style="line-height:1.8">برای جلوگیری از کار روی داده‌ی ناهماهنگ، برنامه متوقف شد. برنامه را دوباره باز کنید تا بازیابی ایمن خودکار انجام شود.</p></div>';
         }
       }catch(_e){}
       throw new Error('بازیابی انجام نشد و بازگردانی کامل نشد؛ برنامه متوقف شد تا بازیابی ایمن انجام شود.');
