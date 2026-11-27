@@ -73,10 +73,12 @@
 <link rel="stylesheet" href="./css/visual-grammar.css">
 <link rel="stylesheet" href="./css/visual-grammar-components.css">
 <link rel="stylesheet" href="./css/visual-grammar-pages.css">
+<link rel="stylesheet" href="./css/00-chrome.css">
+<link rel="stylesheet" href="./css/10-disclosure.css">
 <link rel="stylesheet" href="./css/shamsi-calendar.css">
 <style>
 .report-section{margin-bottom:22px;}
-.report-section h3{font-size:1rem;margin:0 0 10px;font-weight:800;}
+.report-section h3{font-size:1rem;margin:0 0 10px;font-weight:600;}
 .report-note{font-size:.75rem;color:var(--ink-soft);margin:6px 0 0;line-height:1.5;}
 .debt-row a{text-decoration:none;color:inherit;}
 </style>
@@ -90,7 +92,7 @@
 <main id="main"></main>
 <button class="fab" id="fab" style="display:none;">+</button>
 <div id="modalRoot"></div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="printArea"></div>
 
 <script src="./js/models.js"></script>
@@ -100,6 +102,9 @@
 <script src="./js/location.js"></script>
 <script src="./js/computation-bank.js"></script>
 <script src="./js/calc.js"></script>
+<script src="./js/payment-promises.js"></script>
+<script src="./js/delivery-promises.js"></script>
+<script src="./js/visit-plan.js"></script>
 <script src="./js/intelligence/ack.js"></script>
 <script src="./js/intelligence/persistence.js"></script>
 <script src="./js/intelligence/feedback.js"></script>
@@ -131,6 +136,9 @@
 <script src="./js/views/products.js"></script>
 <script src="./js/views/inventory.js"></script>
 <script src="./js/views/customers.js"></script>
+<script src="./js/views/payment-promises.js"></script>
+<script src="./js/views/delivery-promises.js"></script>
+<script src="./js/views/visit-plan.js"></script>
 <script src="./js/views/customer.js"></script>
 <script src="./js/views/payments.js"></script>
 <script src="./js/views/invoices.js"></script>
@@ -152,6 +160,8 @@
 /* Phase 3-9 SPA shell */
 bootSpaShell();
 </script>
+<script src="./js/ui-location-sheet.js"></script>
+<script src="./js/ui-segmented.js"></script>
 <script src="./js/sw-register.js"></script>
 </body>
 </html>
