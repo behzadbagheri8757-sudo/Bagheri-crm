@@ -485,8 +485,13 @@ function normalizeData(parsed){
     openingBalance: num(c.openingBalance),
     visits: c.visits||[],
     active: c.active!==false,
-    // مشتری یک‌بار‌مصرف. اگر هرگز تعیین نشده و نام دقیقاً «متفرقه» است، پیش‌فرض true (کاربر می‌تواند خاموشش کند؛ false صریح حفظ می‌شود).
+    // One-off identity: aggregate «متفرقه» or a named, independent person.
     oneOff: typeof c.oneOff==='boolean' ? c.oneOff : /^\s*متفرقه\s*$/.test(String(c.name||'')),
+    oneOffType: (typeof c.oneOff==='boolean' ? c.oneOff : /^\s*متفرقه\s*$/.test(String(c.name||'')))
+      ? (c.oneOffType === 'named' || c.oneOffType === 'aggregate' ? c.oneOffType : (/^\s*متفرقه\s*$/.test(String(c.name||'')) ? 'aggregate' : 'named'))
+      : null,
+    conversionEventSeq: Math.max(0, Math.floor(Number(c.conversionEventSeq) || 0)),
+    conversionDeferredAtEventSeq: c.conversionDeferredAtEventSeq == null ? null : Math.max(0, Math.floor(Number(c.conversionDeferredAtEventSeq) || 0)),
     prospectShopId: c.prospectShopId != null ? c.prospectShopId : null,
   }));
   d.invoices = (parsed.invoices||[]).map(i=>({

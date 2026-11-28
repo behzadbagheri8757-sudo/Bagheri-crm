@@ -632,6 +632,138 @@ function openAddProduct(editId){
   }
 }
 
+// ---------- named one-off identity / migration / conversion ----------
+function namedOneOffMatches(name, excludeId){
+  const key = normalizeOneOffBuyerName(name);
+  if(!key) return [];
+  return (data.customers||[]).filter(function(c){
+    return isNamedOneOffCustomer(c) && c.id !== excludeId && normalizeOneOffBuyerName(c.name) === key;
+  });
+}
+function oneOffNameSimilarity(a,b){
+  a=normalizeOneOffBuyerName(a); b=normalizeOneOffBuyerName(b);
+  if(!a || !b || a===b || Math.abs(a.length-b.length)>2) return false;
+  const prev=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){
+    const cur=[i];
+    for(let j=1;j<=b.length;j++) cur[j]=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    for(let j=0;j<=b.length;j++) prev[j]=cur[j];
+  }
+  return prev[b.length] <= 2;
+}
+function getNamedOneOffMigrationReport(){
+  const aggregates=(data.customers||[]).filter(isAggregateOneOffCustomer);
+  const groups=new Map();
+  aggregates.forEach(function(c){
+    (data.invoices||[]).forEach(function(inv){
+      if(!inv || inv.customerId!==c.id || !String(inv.buyerName||'').trim()) return;
+      const name=String(inv.buyerName).trim(), normalized=normalizeOneOffBuyerName(name);
+      if(!normalized) return;
+      const key=String(c.id)+'|'+normalized;
+      if(!groups.has(key)) groups.set(key,{key,aggregateId:c.id,aggregateName:c.name,name,normalized,invoices:[],linkedPayments:0,linkedChecks:0,unlinkedAllocationRefs:0,blockedReason:''});
+      groups.get(key).invoices.push(inv);
+    });
+  });
+  const list=Array.from(groups.values());
+  list.forEach(function(g){ g.invoiceIds=new Set(g.invoices.map(x=>String(x.id))); });
+  list.forEach(function(g){
+    const ids=g.invoiceIds;
+    const linkedP=(data.payments||[]).filter(p=>p && ids.has(String(p.invoiceId)));
+    const linkedC=(data.checks||[]).filter(c=>c && ids.has(String(c.invoiceId)));
+    g.linkedPayments=linkedP.length; g.linkedChecks=linkedC.length;
+    if(linkedP.some(p=>p.customerId!==g.aggregateId) || linkedC.some(c=>c.customerId!==g.aggregateId)) g.blockedReason='پرداخت یا چک متصل، customerId متفاوت دارد';
+    const allocations=(data.payments||[]).concat(data.checks||[]).filter(function(x){
+      return x && !x.invoiceId && Array.isArray(x.debtAllocations) && x.debtAllocations.some(a=>a && a.type==='invoice' && ids.has(String(a.invoiceId)));
+    });
+    g.unlinkedAllocationRefs=allocations.length;
+    if(allocations.length) g.blockedReason='پرداخت/چک بدون invoiceId دارای تخصیص ثبت‌شده به این فاکتورهاست؛ انتقال خودکار برای حفظ FIFO مجاز نیست';
+    const existing=namedOneOffMatches(g.name);
+    if(existing.length>1) g.blockedReason='چند حساب یک‌بارمصرف با همین نام وجود دارد؛ انتخاب هویت لازم است';
+    g.existingCustomerId=existing.length===1 ? existing[0].id : null;
+    delete g.invoiceIds;
+  });
+  const similarPairs=[];
+  for(let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++){
+    const sameName=list[i].normalized===list[j].normalized;
+    if((sameName && list[i].aggregateId!==list[j].aggregateId) || (list[i].aggregateId===list[j].aggregateId && oneOffNameSimilarity(list[i].name,list[j].name)))
+      similarPairs.push({a:list[i].name,b:list[j].name,sameName:sameName});
+  }
+  const aggregateIds=new Set(aggregates.map(c=>c.id));
+  const unlinkedPayments=(data.payments||[]).filter(p=>p && aggregateIds.has(p.customerId) && !p.invoiceId).length;
+  const unlinkedChecks=(data.checks||[]).filter(c=>c && aggregateIds.has(c.customerId) && !c.invoiceId).length;
+  return {groups:list.sort((a,b)=>a.name.localeCompare(b.name,'fa')),invoiceCount:list.reduce((n,g)=>n+g.invoices.length,0),uniqueNames:list.length,ambiguousGroupCount:list.filter(g=>g.invoices.length>1).length,similarPairs,unlinkedPayments,unlinkedChecks};
+}
+async function migrateNamedOneOffBuyerGroup(groupKey){
+  const report=getNamedOneOffMigrationReport();
+  const group=report.groups.find(g=>g.key===groupKey);
+  if(!group) return {ok:false,error:'گروه مهاجرت پیدا نشد یا قبلاً منتقل شده است'};
+  if(group.blockedReason) return {ok:false,error:group.blockedReason};
+  const invoices=(data.invoices||[]).filter(i=>i && i.customerId===group.aggregateId && normalizeOneOffBuyerName(i.buyerName)===group.normalized);
+  if(!invoices.length) return {ok:false,error:'فاکتور قابل انتقال وجود ندارد'};
+  const ids=new Set(invoices.map(i=>String(i.id)));
+  const linkedPayments=(data.payments||[]).filter(p=>p && ids.has(String(p.invoiceId)));
+  const linkedChecks=(data.checks||[]).filter(c=>c && ids.has(String(c.invoiceId)));
+  if(linkedPayments.some(p=>p.customerId!==group.aggregateId) || linkedChecks.some(c=>c.customerId!==group.aggregateId)) return {ok:false,error:'ارتباط پرداخت/چک با حساب عمومی ناسازگار است'};
+  const blockers=(data.payments||[]).concat(data.checks||[]).filter(x=>x && !x.invoiceId && Array.isArray(x.debtAllocations) && x.debtAllocations.some(a=>a && a.type==='invoice' && ids.has(String(a.invoiceId))));
+  if(blockers.length) return {ok:false,error:'پرداخت یا چک بدون invoiceId به این فاکتورها تخصیص دارد؛ انتقال امن بدون بررسی دستی ممکن نیست'};
+  const existing=namedOneOffMatches(group.name);
+  if(existing.length>1) return {ok:false,error:'چند حساب هم‌نام وجود دارد؛ مهاجرت خودکار متوقف شد'};
+  const snapshot=JSON.parse(JSON.stringify(data));
+  try{
+    let customer=existing[0]||null;
+    if(!customer){
+      customer={id:uid(),name:group.name,ownerName:'',phone:'',address:'',region:'',route:'',note:'',openingBalance:0,visits:[],active:true,oneOff:true,oneOffType:'named',conversionEventSeq:0,conversionDeferredAtEventSeq:null};
+      data.customers.push(customer);
+    }
+    invoices.forEach(i=>{i.customerId=customer.id;});
+    linkedPayments.forEach(p=>{p.customerId=customer.id;});
+    linkedChecks.forEach(c=>{c.customerId=customer.id;});
+    await saveData();
+    return {ok:true,customerId:customer.id,invoices:invoices.length,payments:linkedPayments.length,checks:linkedChecks.length};
+  }catch(e){ restoreDataInPlace(snapshot); return {ok:false,error:'ذخیره مهاجرت شکست خورد؛ تغییرات برگردانده شد'}; }
+}
+function namedOneOffConversionCandidates(){
+  return (data.customers||[]).filter(function(c){return oneOffConversionEligible(c,data);})
+    .map(function(c){return {customer:c,count:oneOffValidInvoiceCount(c.id,data)};})
+    .sort(function(a,b){return b.count-a.count || String(a.customer.name||'').localeCompare(String(b.customer.name||''),'fa');});
+}
+function openConvertOneOffCustomer(customerId){
+  const c=(data.customers||[]).find(x=>x && x.id===customerId);
+  if(!isNamedOneOffCustomer(c)) return;
+  openSheet(`
+    <h3>تکمیل اطلاعات و تبدیل به مشتری</h3>
+    <div class="empty" style="padding:0 0 10px;text-align:right;">حساب مالی و شناسه فعلی حفظ می‌شود. هیچ فاکتور، پرداخت یا چکی دوباره ساخته نخواهد شد.</div>
+    <div class="field"><label>نام فروشگاه</label><input id="f-convert-name" value="${esc(c.name||'')}"></div>
+    <div class="field"><label>نام صاحب فروشگاه</label><input id="f-convert-owner" value="${esc(c.ownerName||c.name||'')}"></div>
+    <div class="field"><label>شماره تماس</label><input id="f-convert-phone" value="${esc(c.phone||'')}"></div>
+    <div class="field"><label>منطقه</label><input id="f-convert-region" value="${esc(c.region||'')}" list="region-list"><datalist id="region-list">${REGION_SUGGESTIONS.map(r=>`<option value="${r}">`).join('')}</datalist></div>
+    <div class="field"><label>مسیر پخش</label><select id="f-convert-route"><option value="">— انتخاب نشده —</option>${ROUTES.map(r=>`<option value="${r}" ${c.route===r?'selected':''}>${r}</option>`).join('')}</select></div>
+    <div class="field"><label>آدرس</label><input id="f-convert-address" value="${esc(c.address||'')}"></div>
+    <div class="field"><label>یادداشت</label><textarea id="f-convert-note">${esc(c.note||'')}</textarea></div>
+    <div class="btn-row"><button class="btn" id="confirm-oneoff-conversion">تأیید و تبدیل به مشتری</button></div>
+  `,{dirtyCheck:true});
+  document.getElementById('confirm-oneoff-conversion').addEventListener('click',async function(e){
+    await withSubmitGuard(e.currentTarget,async function(){
+      const live=(data.customers||[]).find(x=>x && x.id===customerId);
+      if(!isNamedOneOffCustomer(live)) throw new Error('validation');
+      const name=document.getElementById('f-convert-name').value.trim();
+      if(!name){showToast('نام فروشگاه را وارد کنید');throw new Error('validation');}
+      const snapshot=JSON.parse(JSON.stringify(data));
+      live.name=name;
+      live.ownerName=document.getElementById('f-convert-owner').value.trim();
+      live.phone=document.getElementById('f-convert-phone').value.trim();
+      live.region=document.getElementById('f-convert-region').value.trim();
+      live.route=document.getElementById('f-convert-route').value;
+      live.address=document.getElementById('f-convert-address').value.trim();
+      live.note=document.getElementById('f-convert-note').value.trim();
+      live.oneOff=false; live.oneOffType=null;
+      delete live.conversionEventSeq; delete live.conversionDeferredAtEventSeq;
+      try{await saveData();closeModal();openCustomerDetail(customerId);render();showToast('به مشتریان رسمی اضافه شد');}
+      catch(err){restoreDataInPlace(snapshot);throw err;}
+    });
+  });
+}
+
 // ---------- customers ----------
 function openAddCustomer(editId){
   const c = editId ? data.customers.find(x=>x.id===editId) : null;
@@ -655,7 +787,7 @@ function openAddCustomer(editId){
     </div>
     <div class="field"><label>آدرس (اختیاری)</label><input id="f-address" value="${c?esc(c.address||''):''}"></div>
     <div class="field"><label>یادداشت (اختیاری)</label><textarea id="f-note">${c?esc(c.note||''):''}</textarea></div>
-    <label class="pp-tx-toggle" for="f-oneoff"><input type="checkbox" id="f-oneoff" ${c&&c.oneOff?'checked':''}><span>مشتری یک‌بار‌مصرف (متفرقه)<small>فروش‌های پراکندهٔ آدم‌های مختلف زیر یک حساب؛ پیشنهاد و هشدار رفتاری ندارد و روی فاکتور «نام خریدار» می‌گیرد</small></span></label>
+    ${c&&isNamedOneOffCustomer(c) ? '<div class="empty" style="padding:8px 0;text-align:right;">این حساب، متفرقهٔ اسم‌دار و دارای هویت مالی مستقل است. تبدیل به مشتری رسمی از پیشنهاد داشبورد انجام می‌شود.</div>' : '<label class="pp-tx-toggle" for="f-oneoff"><input type="checkbox" id="f-oneoff" '+(c&&c.oneOff?'checked':'')+'><span>حساب عمومی متفرقه<small>برای فروش‌های بدون نام خریدار؛ اشخاص اسم‌دار حساب مستقل می‌گیرند.</small></span></label>'}
     <div class="field">
       <label>مانده حساب اولیه (تومان)${c?' — برای اصلاح مانده بعد از شروع کار با برنامه':''}</label>
       <input id="f-opening" type="text" inputmode="decimal" value="${c&&c.openingBalance?c.openingBalance:''}">
@@ -674,10 +806,14 @@ function openAddCustomer(editId){
       const address = document.getElementById('f-address').value.trim();
       const note = document.getElementById('f-note').value.trim();
       const openingBalance = numVal(document.getElementById('f-opening'));
-      const oneOff = !!document.getElementById('f-oneoff').checked;
       const liveCustomer = customerId ? data.customers.find(x=>x.id===customerId) : null;
-      if(liveCustomer){ liveCustomer.ownerName=ownerName; liveCustomer.name=name; liveCustomer.phone=phone; liveCustomer.region=region; liveCustomer.route=route; liveCustomer.address=address; liveCustomer.oneOff=oneOff; liveCustomer.note=note; liveCustomer.openingBalance=openingBalance; }
-      else{ data.customers.push({id:uid(), name, ownerName, phone, region, route, address, note, openingBalance, visits:[], active:true, oneOff}); }
+      const oneOffInput = document.getElementById('f-oneoff');
+      const oneOff = liveCustomer && isNamedOneOffCustomer(liveCustomer) ? true : !!(oneOffInput && oneOffInput.checked);
+      if(liveCustomer){
+        liveCustomer.ownerName=ownerName; liveCustomer.name=name; liveCustomer.phone=phone; liveCustomer.region=region; liveCustomer.route=route; liveCustomer.address=address; liveCustomer.note=note; liveCustomer.openingBalance=openingBalance;
+        if(!isNamedOneOffCustomer(liveCustomer)){ liveCustomer.oneOff=oneOff; liveCustomer.oneOffType=oneOff ? 'aggregate' : null; }
+      }
+      else{ data.customers.push({id:uid(), name, ownerName, phone, region, route, address, note, openingBalance, visits:[], active:true, oneOff, oneOffType:oneOff?'aggregate':null}); }
       await saveData(); closeModal();
       if(liveCustomer) openCustomerDetail(liveCustomer.id);
       else render();
@@ -737,7 +873,7 @@ function openAddTransaction(cid, opts){
   const PP = (typeof PaymentPromises !== 'undefined') ? PaymentPromises : null;
   const fromPromise = (PP && opts.promiseId) ? PP.byId(opts.promiseId) : null;
   const promiseTarget = (fromPromise && fromPromise.status==='pending' && fromPromise.customerId===cid)
-    ? fromPromise : (PP && !opts.promiseId && !isOneOffCustomer(data.customers.find(x=>x.id===cid)) ? PP.active(cid) : null);
+    ? fromPromise : (PP && !opts.promiseId && !isAggregateOneOffCustomer(data.customers.find(x=>x.id===cid)) ? PP.active(cid) : null);
   const promiseForced = !!(fromPromise && promiseTarget===fromPromise);
   let linkPromise = true;
   const PROMISE_METHODS = ['cash','card','transfer'];
@@ -2407,6 +2543,7 @@ function openAddVisit(cid){
 
     c.visits = c.visits || [];
     c.visits.push(visit);
+    if(isNamedOneOffCustomer(c)) c.conversionEventSeq=Math.max(0,Number(c.conversionEventSeq)||0)+1;
     try {
       await saveData();
     } catch (e) {
@@ -2654,7 +2791,7 @@ function openInvoiceForm(cid, editInv, opts){
 
   // "مانده قبلی": مانده مشتری بدون احتساب این فاکتور اصلاً — برای فاکتور جدید یعنی مانده فعلی،
   // برای ویرایش یعنی مانده فعلی منهای سهم همین فاکتور (چه از بابت جمع فاکتور و چه از بابت پرداختی‌های همراهش)
-  const prevBalance = editInv
+  let prevBalance = editInv
      ? (customerTotals(cid, invoiceCtx).balance - editInv.total + (editInv.cashPaid||0) + (editInv.cardPaid||0) + (editInv.transferPaid||0) + (editInv.checkPaid||0))
      : customerTotals(cid, invoiceCtx).balance;
 
@@ -2771,8 +2908,10 @@ function openInvoiceForm(cid, editInv, opts){
   let invoiceDueEnabled = !!(editInv && editInv.dueDate);
   let invoiceDueStr = (editInv && editInv.dueDate) ? String(editInv.dueDate).slice(0,10) : invoiceDateStr;
   // نام خریدار: فقط برای مشتری یک‌بار‌مصرف («متفرقه») تا بدهی/فروش آدم‌های مختلف زیر یک حساب قاطی نشود.
-  const invoiceOneOff = isOneOffCustomer(data.customers.find(x=>x.id===cid));
+  const invoiceOneOff = isAggregateOneOffCustomer(data.customers.find(x=>x.id===cid));
   let invoiceBuyerName = (editInv && editInv.buyerName) ? String(editInv.buyerName) : '';
+  let buyerIdentityChoice = '';
+  let buyerIdentityMatches = [];
   // فعال‌سازی ردیف جمع‌شده؛ renderSheet آن را تنظیم می‌کند (setActiveRow داخل scope همان است).
   let activateCollapsedRow = null;
   const qtyFocusPrevious = new Map();
@@ -2922,6 +3061,60 @@ function openInvoiceForm(cid, editInv, opts){
     }
   }
 
+  function updateBuyerIdentityHeader(){
+    if(!invoiceOneOff || editInv) return;
+    const nameEl=document.querySelector('.inv-customer-name');
+    if(!nameEl) return;
+    let label=cust ? (cust.name||'—') : '—';
+    if(normalizeOneOffBuyerName(invoiceBuyerName)){
+      const selectedId=buyerIdentityChoice.indexOf('existing:')===0 ? buyerIdentityChoice.slice(9) : '';
+      const selected=selectedId ? data.customers.find(c=>c.id===selectedId) : null;
+      label=(selected && selected.name) || String(invoiceBuyerName).trim();
+    }
+    nameEl.textContent=label;
+  }
+  function updateBuyerIdentityState(){
+    if(!invoiceOneOff || editInv) return;
+    const normalized=normalizeOneOffBuyerName(invoiceBuyerName);
+    const wrap=document.getElementById('f-buyer-identity-wrap');
+    const select=document.getElementById('f-buyer-identity');
+    const previousChoice=buyerIdentityChoice;
+    buyerIdentityMatches=normalized ? namedOneOffMatches(invoiceBuyerName) : [];
+    if(!normalized){
+      buyerIdentityChoice=''; prevBalance=customerTotals(cid,invoiceCtx).balance;
+      if(wrap) wrap.hidden=true;
+    }else if(!buyerIdentityMatches.length){
+      buyerIdentityChoice='new'; prevBalance=0;
+      if(wrap) wrap.hidden=true;
+    }else{
+      const previousId=previousChoice.indexOf('existing:')===0 ? previousChoice.slice(9) : '';
+      buyerIdentityChoice=(previousChoice==='new' || buyerIdentityMatches.some(c=>c.id===previousId)) ? previousChoice : '';
+      if(wrap) wrap.hidden=false;
+      if(select){
+        select.innerHTML='<option value="">انتخاب کنید…</option>'+buyerIdentityMatches.map(function(c,index){
+          const bal=customerTotals(c.id,invoiceCtx).balance;
+          const hint=c.phone ? ' · '+c.phone : '';
+          const value='existing:'+esc(c.id);
+          return '<option value="'+value+'" '+(buyerIdentityChoice===value?'selected':'')+'>حساب قبلی '+enToFaDigits(String(index+1))+' · مانده '+toman(bal)+' ت'+esc(hint)+'</option>';
+        }).join('')+'<option value="new" '+(buyerIdentityChoice==='new'?'selected':'')+'>ساخت حساب مستقل جدید</option>';
+      }
+      if(buyerIdentityChoice.indexOf('existing:')===0) prevBalance=customerTotals(buyerIdentityChoice.slice(9),invoiceCtx).balance;
+      else prevBalance=0;
+    }
+    updateBuyerIdentityHeader();
+    updateSummary();
+  }
+  function selectBuyerIdentity(value){
+    buyerIdentityChoice=value||'';
+    if(buyerIdentityChoice.indexOf('existing:')===0){
+      const targetId=buyerIdentityChoice.slice(9);
+      prevBalance=customerTotals(targetId,invoiceCtx).balance;
+    }else if(buyerIdentityChoice==='new') prevBalance=0;
+    else prevBalance=0;
+    updateBuyerIdentityHeader();
+    updateSummary();
+  }
+
   function renderSheet(){
     // Preserve the sheet's internal scroll position across re-renders.
     // renderSheet() is called on every add-row / row-delete / discount-type
@@ -2997,7 +3190,13 @@ function openInvoiceForm(cid, editInv, opts){
               </div>
               ${invoiceOneOff ? `<div class="inv-row">
                 <label class="inv-row-label" for="f-buyer">نام خریدار <small>(اختیاری)</small></label>
-                <input type="text" id="f-buyer" class="inv-row-input" autocomplete="off" placeholder="مثلاً: آقای رضایی" value="${esc(invoiceBuyerName)}">
+                <input type="text" id="f-buyer" class="inv-row-input" autocomplete="off" placeholder="مثلاً: آقای رضایی" value="${esc(invoiceBuyerName)}" ${editInv?'disabled':''}>
+                ${editInv?'<small class="inv-buyer-edit-hint">هویت مالی فاکتور در ویرایش تغییر نمی‌کند؛ سوابق قدیمی از بخش بررسی مهاجرت داشبورد منتقل می‌شوند.</small>':''}
+                <div id="f-buyer-identity-wrap" class="inv-buyer-identity-wrap" hidden>
+                  <label for="f-buyer-identity">این خریدار به کدام حساب تعلق دارد؟</label>
+                  <select id="f-buyer-identity"><option value="">انتخاب حساب یا ساخت حساب جدید</option></select>
+                  <small>نام یکسان لزوماً به معنی یکسان بودن هویت نیست؛ انتخاب با شماست.</small>
+                </div>
               </div>` : ''}
               <div class="inv-row">
                 <label class="inv-row-label" for="f-due-toggle">سررسید پرداخت <small>(اختیاری)</small></label>
@@ -3621,7 +3820,9 @@ function openProductDrop(idx){
       if(w) w.style.display = invoiceDueEnabled ? '' : 'none';
     });
     const buyerEl = document.getElementById('f-buyer');
-    if(buyerEl) buyerEl.addEventListener('input', e=>{ invoiceBuyerName = e.target.value; });
+    if(buyerEl) buyerEl.addEventListener('input', e=>{ invoiceBuyerName = e.target.value; updateBuyerIdentityState(); });
+    const buyerIdentityEl=document.getElementById('f-buyer-identity');
+    if(buyerIdentityEl) buyerIdentityEl.addEventListener('change',e=>selectBuyerIdentity(e.target.value));
     const dueDateEl = document.getElementById('f-due-date');
     if(dueDateEl) {
       const syncDueDate = e => { invoiceDueStr = String(e.target.value || '').slice(0,10); };
@@ -3752,6 +3953,11 @@ function openProductDrop(idx){
         return;
       }
 
+      if(!editInv && invoiceOneOff && normalizeOneOffBuyerName(invoiceBuyerName) && buyerIdentityMatches.length && !buyerIdentityChoice){
+        showToast('حساب خریدار را انتخاب کنید یا حساب مستقل جدید بسازید');
+        btn.disabled=false;
+        return;
+      }
       const saveMessage = editInv
         ? 'با ویرایش این فاکتور، موجودی انبار و حساب مشتری اصلاح خواهد شد. ادامه می‌دهید؟'
         : 'فاکتور ثبت شود؟ تغییرات فاکتور پس از تأیید ثبت خواهند شد.';
@@ -3843,8 +4049,26 @@ function openProductDrop(idx){
       // data در حافظه دقیقاً به همین حالت (قبل از هر تغییری) برمی‌گردد تا با
       // آخرین نسخه‌ی موفق در IndexedDB ناهماهنگ نماند.
       const previousData = JSON.parse(JSON.stringify(data));
+      let invoiceCustomerId=cid;
+      if(invoiceOneOff && normalizeOneOffBuyerName(invoiceBuyerName)){
+        if(buyerIdentityChoice.indexOf('existing:')===0){
+          invoiceCustomerId=buyerIdentityChoice.slice(9);
+          const selected=data.customers.find(c=>c.id===invoiceCustomerId);
+          if(!isNamedOneOffCustomer(selected)){
+            restoreDataInPlace(previousData); showToast('حساب انتخاب‌شده دیگر معتبر نیست'); btn.disabled=false; return;
+          }
+        }else{
+          const namedCustomer={id:uid(),name:String(invoiceBuyerName).trim(),ownerName:'',phone:'',address:'',region:'',route:'',note:'',openingBalance:0,visits:[],active:true,oneOff:true,oneOffType:'named',conversionEventSeq:0,conversionDeferredAtEventSeq:null};
+          data.customers.push(namedCustomer);
+          invoiceCustomerId=namedCustomer.id;
+        }
+      }
+      const invoiceTargetCustomer=data.customers.find(c=>c.id===invoiceCustomerId);
+      if(invoiceCustomerId!==cid) delete newInv.visitId;
+      if(isNamedOneOffCustomer(invoiceTargetCustomer)) invoiceTargetCustomer.conversionEventSeq=Math.max(0,Number(invoiceTargetCustomer.conversionEventSeq)||0)+1;
       try{
         newInv.number = nextInvoiceNumber();
+        newInv.customerId=invoiceCustomerId;
         applyInvoiceStockEffects(items, date, newInv, true);
       }catch(e){
         restoreDataInPlace(previousData);
@@ -3853,7 +4077,7 @@ function openProductDrop(idx){
         return;
       }
       data.invoices.push(newInv);
-      pushInvoicePayments(cid, newInv, cashPaid, cardPaid, transferPaid, checkAmount, checkDue, null);
+      pushInvoicePayments(invoiceCustomerId, newInv, cashPaid, cardPaid, transferPaid, checkAmount, checkDue, null);
       // قول تحویل: فقط همراه فاکتور واقعی و در همین saveData «تحویل شد» می‌شود (rollback بالا شامل آن هم هست).
       let deliveriesDone = 0;
       if(typeof DeliveryPromises !== 'undefined'){
@@ -3870,7 +4094,7 @@ function openProductDrop(idx){
         return;
       }
       // ACK: a purchase ends the premise of suppress/defer decisions on the purchased families.
-      try{ if(typeof reconcileAcksAfterInvoice === 'function') reconcileAcksAfterInvoice(cid, items); }catch(eAck){ console.warn('reconcileAcksAfterInvoice failed', eAck); }
+      try{ if(typeof reconcileAcksAfterInvoice === 'function') reconcileAcksAfterInvoice(invoiceCustomerId, items); }catch(eAck){ console.warn('reconcileAcksAfterInvoice failed', eAck); }
       // Game Center hooks — CREATE only (edit path returns earlier). Never rolls back CRM.
       if (typeof gameOnInvoice === 'function') {
         try {
@@ -3902,12 +4126,13 @@ function openProductDrop(idx){
       });
       document.getElementById('image-now').addEventListener('click', async ()=>{
         await exportInvoiceImage(newInv.id);
-        closeModal(); openCustomerDetail(cid);
+        closeModal(); openCustomerDetail(invoiceCustomerId);
       });
       document.getElementById('skip-print').addEventListener('click', ()=>{
-        closeModal(); openCustomerDetail(cid);
+        closeModal(); openCustomerDetail(invoiceCustomerId);
       });
     });
+    if(invoiceBuyerName && !editInv) updateBuyerIdentityState();
   }
   renderSheet();
 }

@@ -1007,20 +1007,7 @@ const TOAST_MS = { info: 2400, error: 6000 };
 const TOAST_FADE_MS = 220;
 const toastState = { visible: [], queue: [], seq: 0 };
 
-function _toastStack(){
-  const stack = document.getElementById('toast-stack');
-  if (!stack) return null;
-  // The invoice header is fixed and includes the safe-area inset in its rendered height.
-  // Place Toasts immediately below its real bottom edge; otherwise retain the global safe-area position.
-  const header = document.querySelector('.inv-sheet-v2 .inv-header');
-  if (header) {
-    const headerBottom = header.getBoundingClientRect().bottom;
-    stack.style.top = (Math.ceil(headerBottom) + 8) + 'px';
-  } else {
-    stack.style.top = '';
-  }
-  return stack;
-}
+function _toastStack(){ return document.getElementById('toast-stack'); }
 
 function showToast(msg, opts){
   opts = opts || {};
@@ -1051,7 +1038,7 @@ function _toastPump(){
 
 function _toastRender(stack, item){
   const el = document.createElement('div');
-  el.className = 'toast ' + (item.type === 'error' ? 'toast-error' : 'toast-info');
+  el.className = 'toast ' + (item.type === 'error' ? 'toast-error' : 'toast-info') + (/[\\r\\n]/.test(item.msg) ? ' toast-multiline' : '');
   if (item.type === 'error') el.setAttribute('role', 'alert');
   else el.removeAttribute('role'); // inherits aria-live="polite" from #toast-stack: announced once
   el.textContent = item.msg;

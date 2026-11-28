@@ -203,7 +203,7 @@ function analysisISODaysAgo(n, ctx) {
               };
               // Active payment promise => follow-up belongs to the promise (snoozed until it is resolved).
               var promisedC = ctx.activePromise(c.id);
-              if (promisedC && !c.oneOff) { out.promisedByCustomerId[c.id] = promisedC; continue; }
+              if (promisedC && !isAggregateOneOffCustomer(c)) { out.promisedByCustomerId[c.id] = promisedC; continue; }
               out.rows.push(rowC);
               out.byCustomerId[c.id] = rowC;
               continue;
@@ -246,7 +246,7 @@ function analysisISODaysAgo(n, ctx) {
             if (days == null || !isFinite(days) || days < daysFloor) continue;
 
             var promised = ctx.activePromise(c.id);
-            if (promised && !c.oneOff) { out.promisedByCustomerId[c.id] = promised; continue; }
+            if (promised && !isAggregateOneOffCustomer(c)) { out.promisedByCustomerId[c.id] = promised; continue; }
             var row = {
               customerId: c.id,
               name: c.name || '—',
