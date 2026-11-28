@@ -128,6 +128,26 @@ details[open]>.customer-behavior-summary::after{transform:rotate(180deg);}
 .dashboard-shell{display:flex;flex-direction:column;gap:0;}
 .dashboard-eyebrow{font-size:11px;color:var(--vg-color-text-muted);font-weight:600;margin:2px 0 14px;}
 .dashboard-block{margin-bottom:20px;}
+.named-oneoff-conversion,.named-oneoff-migration{padding:12px 14px;background:var(--vg-color-surface);border:1px solid var(--vg-color-border);border-radius:var(--vg-radius-raised);}
+.named-oneoff-list,.named-oneoff-migration-list{display:flex;flex-direction:column;gap:10px;}
+.named-oneoff-card{padding:10px 0;border-top:1px solid var(--vg-color-divider);}
+.named-oneoff-card:first-child,.named-oneoff-migration-row:first-child{border-top:0;padding-top:0;}
+.named-oneoff-main,.named-oneoff-migration-row>div{display:flex;flex-direction:column;gap:3px;min-width:0;}
+.named-oneoff-main strong,.named-oneoff-migration-row strong{font-size:14px;font-weight:600;color:var(--vg-color-text);}
+.named-oneoff-main span,.named-oneoff-migration-row span,.named-oneoff-migration-summary{font-size:12px;color:var(--vg-color-text-muted);line-height:1.6;}
+.named-oneoff-card p{margin:7px 0 9px;font-size:12px;line-height:1.7;color:var(--vg-color-text-secondary);}
+.named-oneoff-actions{display:flex;flex-wrap:wrap;gap:7px;}
+.named-oneoff-actions button,.named-oneoff-migration-row button{min-height:36px;padding:7px 11px;border:1px solid var(--vg-color-border);border-radius:var(--vg-radius-pill);background:var(--vg-color-primary-soft);color:var(--vg-color-primary);font:inherit;font-size:12px;font-weight:600;}
+.named-oneoff-actions button.secondary{background:var(--vg-color-surface-soft);color:var(--vg-color-text-secondary);}
+.named-oneoff-migration-summary{margin:0 0 5px;}
+.named-oneoff-migration-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--vg-color-divider);}
+.named-oneoff-migration-row button{flex:0 0 auto;}
+.named-oneoff-migration-warning{margin:5px 0;font-size:11px;line-height:1.7;color:var(--vg-color-warning);}
+.inv-buyer-identity-wrap{display:flex;flex-direction:column;gap:5px;margin-top:8px;}
+.inv-buyer-identity-wrap[hidden]{display:none;}
+.inv-buyer-identity-wrap label{font-size:12px;color:var(--vg-color-text-secondary);}
+.inv-buyer-identity-wrap select{width:100%;min-height:40px;border:1px solid var(--vg-color-border);border-radius:10px;background:var(--vg-color-surface);color:var(--vg-color-text);font:inherit;font-size:13px;padding:7px 10px;}
+.inv-buyer-identity-wrap small,.inv-buyer-edit-hint{font-size:11px;line-height:1.5;color:var(--vg-color-text-muted);}
 .dashboard-block-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px;}
 .dash-section-label{font-size:13px;font-weight:600;color:var(--vg-color-text);display:flex;align-items:center;gap:7px;}
 .dash-section-label::after{display:none;}
@@ -195,7 +215,7 @@ details[open]>.customer-behavior-summary::after{transform:rotate(180deg);}
 .inv-header-title-main{font-size:15px;font-weight:600;color:var(--vg-color-text);}
 .inv-header-title-sub{font-size:11px;color:var(--vg-color-text-muted);}
 button.inv-header-save.btn{flex:0 0 auto;min-height:44px;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:600;background:var(--vg-color-primary);color:#fff;}
-.inv-edit-notice{margin:0 0 14px;padding:10px 12px;border:1px solid var(--vg-color-border);border-inline-start:3px solid var(--vg-color-primary);border-radius:13px;background:var(--vg-color-primary-soft);color:var(--vg-color-text-muted);font-size:13px;font-weight:500;line-height:1.7;} .inv-body{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(72px + env(safe-area-inset-top,0px)) 14px calc(28px + env(safe-area-inset-bottom,0px));max-width:720px;width:100%;margin:0 auto;box-sizing:border-box;}
+.inv-body{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(72px + env(safe-area-inset-top,0px)) 14px calc(28px + env(safe-area-inset-bottom,0px));max-width:720px;width:100%;margin:0 auto;box-sizing:border-box;}
 .inv-section{margin-bottom:24px;}
 .inv-section-title{font-size:13px;font-weight:600;color:var(--vg-color-text-muted);margin:0 0 10px;}
 .inv-section-title-optional{font-weight:400;color:var(--vg-color-text-muted);opacity:.75;}
