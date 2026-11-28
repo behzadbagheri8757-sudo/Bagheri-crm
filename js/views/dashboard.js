@@ -589,6 +589,8 @@
     const todaySnapshot = todaySnapshotHtml(ctx);
     const focusActions = todaysActionsHtml(ctx);
     const watchSummary = watchSummaryHtml(ctx);
+    const namedOneOffConversions = namedOneOffConversionHtml();
+    const namedOneOffMigration = namedOneOffMigrationHtml();
     const activityInvoices = recentInvoicesHtml(ctx);
     const activityVisits = recentVisitsHtml();
     const activityBody = activityInvoices + activityVisits;
@@ -603,6 +605,8 @@
       '<div class="dashboard-shell">' +
       '<div class="dashboard-eyebrow">مرکز فرماندهی روزانه</div>' +
       alertBar +
+      namedOneOffConversions +
+      namedOneOffMigration +
       commitmentsGroupHtml() +
       todaySnapshot +
       targetHtml(metrics) +
@@ -631,6 +635,7 @@
       '</div>';
 
      bindMonthlyTarget(root, function () { renderInto(root, isStale, ctx); });
+    bindNamedOneOffDashboard(root);
     bindActionQueueToggle(root);
     bindQuickActions(root);
     bindAttentionLink(root, ctx);
@@ -669,6 +674,74 @@
       '</div>' +
       visit +
       '</section>';
+  }
+
+  function namedOneOffConversionHtml(){
+    if(typeof namedOneOffConversionCandidates!=='function') return '';
+    var candidates=namedOneOffConversionCandidates();
+    if(!candidates.length) return '';
+    var cards=candidates.map(function(row){
+      var c=row.customer;
+      return '<article class="named-oneoff-card">'+
+        '<div class="named-oneoff-main"><strong>'+esc(c.name||'—')+'</strong><span>'+faDigits(row.count)+' فاکتور معتبر ثبت‌شده</span></div>'+
+        '<p>این شخص تاکنون '+faDigits(row.count)+' فاکتور خرید داشته است. آیا می‌خواهی او را به مشتریان اضافه کنی؟</p>'+
+        '<div class="named-oneoff-actions"><button type="button" data-oneoff-convert="'+esc(c.id)+'">تکمیل اطلاعات و تبدیل به مشتری</button><button type="button" class="secondary" data-oneoff-defer="'+esc(c.id)+'">فعلاً نه، بعداً یادآوری شود</button></div>'+
+      '</article>';
+    }).join('');
+    return '<section class="dashboard-block named-oneoff-conversion"><div class="dashboard-block-head"><div class="dash-section-label"><span>پیشنهاد تبدیل به مشتری</span></div></div><div class="named-oneoff-list">'+cards+'</div></section>';
+  }
+
+  function namedOneOffMigrationHtml(){
+    if(typeof getNamedOneOffMigrationReport!=='function') return '';
+    var report=getNamedOneOffMigrationReport();
+    if(!report.groups.length) return '';
+    var linkedP=report.groups.reduce(function(n,g){return n+g.linkedPayments;},0);
+    var linkedC=report.groups.reduce(function(n,g){return n+g.linkedChecks;},0);
+    var cards=report.groups.map(function(g){
+      var reviewHint=g.invoices.length>1 ? '<p class="named-oneoff-migration-warning">همهٔ فاکتورهای این نام دقیق به یک حساب منتقل می‌شوند؛ فقط در صورت تأیید تعلق آن‌ها به یک شخص ادامه دهید.</p>' : '';
+      var state=g.blockedReason
+        ? '<p class="named-oneoff-migration-warning">'+esc(g.blockedReason)+'</p>'
+        : '<button type="button" data-oneoff-migrate="'+esc(g.key)+'">تأیید هویت و انتقال سوابق این نام</button>';
+      return '<article class="named-oneoff-migration-row"><div><strong>'+esc(g.name)+'</strong><span>'+faDigits(g.invoices.length)+' فاکتور · '+faDigits(g.linkedPayments)+' پرداخت متصل · '+faDigits(g.linkedChecks)+' چک متصل</span>'+reviewHint+'</div>'+state+'</article>';
+    }).join('');
+    var similar=report.similarPairs.length
+      ? '<p class="named-oneoff-migration-warning">'+faDigits(report.similarPairs.length)+' جفت نام مشابه شناسایی شد؛ هیچ‌کدام خودکار ادغام نمی‌شوند.</p>' : '';
+    return '<section class="dashboard-block named-oneoff-migration"><div class="dashboard-block-head"><div class="dash-section-label"><span>بررسی سوابق متفرقه‌های قدیمی</span></div></div>'+
+      '<p class="named-oneoff-migration-summary">'+faDigits(report.invoiceCount)+' فاکتور دارای نام خریدار · '+faDigits(report.uniqueNames)+' گروه نام یکتا · '+faDigits(report.ambiguousGroupCount||0)+' گروه با چند فاکتور هم‌نام · '+faDigits(report.similarPairs.length)+' جفت نام مشابه · '+faDigits(linkedP)+' پرداخت متصل · '+faDigits(linkedC)+' چک متصل</p>'+
+      '<p class="named-oneoff-migration-summary">پرداخت بدون فاکتور در حساب عمومی: '+faDigits(report.unlinkedPayments)+' · چک بدون فاکتور: '+faDigits(report.unlinkedChecks)+'؛ این موارد به هیچ شخصی منتقل نمی‌شوند.</p>'+similar+
+      '<div class="named-oneoff-migration-list">'+cards+'</div></section>';
+  }
+
+  function bindNamedOneOffDashboard(root){
+    if(!root || root.__namedOneOffBound) return;
+    root.__namedOneOffBound=true;
+    root.addEventListener('click',async function(e){
+      var convert=e.target.closest('[data-oneoff-convert]');
+      if(convert){ if(typeof openConvertOneOffCustomer==='function') openConvertOneOffCustomer(convert.getAttribute('data-oneoff-convert')); return; }
+      var defer=e.target.closest('[data-oneoff-defer]');
+      if(defer){
+        var cid=defer.getAttribute('data-oneoff-defer');
+        var customer=(data.customers||[]).find(function(c){return c && c.id===cid;});
+        if(!customer || !customer.oneOffType || customer.oneOffType!=='named') return;
+        var snapshot=JSON.parse(JSON.stringify(data));
+        customer.conversionDeferredAtEventSeq=Math.max(0,Number(customer.conversionEventSeq)||0);
+        try{await saveData(); if(typeof render==='function') render();}
+        catch(err){restoreDataInPlace(snapshot);}
+        return;
+      }
+      var migrate=e.target.closest('[data-oneoff-migrate]');
+      if(migrate){
+        var key=migrate.getAttribute('data-oneoff-migrate');
+        var report=typeof getNamedOneOffMigrationReport==='function' ? getNamedOneOffMigrationReport() : null;
+        var group=report && report.groups.find(function(g){return g.key===key;});
+        if(!group || group.blockedReason) return;
+        var ok=await appConfirm('تمام فاکتورهای دارای نام دقیق «'+group.name+'» و پرداخت‌ها/چک‌های متصل به آن‌ها به یک حساب مستقل منتقل شوند؟ نام‌های مشابه ادغام نمی‌شوند.');
+        if(!ok) return;
+        var result=await migrateNamedOneOffBuyerGroup(key);
+        if(result && result.ok){ if(typeof showToast==='function') showToast('سوابق به حساب مستقل منتقل شد'); if(typeof render==='function') render(); }
+        else if(typeof appAlert==='function') appAlert((result && result.error) || 'مهاجرت انجام نشد');
+      }
+    });
   }
 
   /* Commitments page: #/dashboard?section=commitments[&tab=payment|delivery].
