@@ -195,7 +195,7 @@ details[open]>.customer-behavior-summary::after{transform:rotate(180deg);}
 .inv-header-title-main{font-size:15px;font-weight:600;color:var(--vg-color-text);}
 .inv-header-title-sub{font-size:11px;color:var(--vg-color-text-muted);}
 button.inv-header-save.btn{flex:0 0 auto;min-height:44px;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:600;background:var(--vg-color-primary);color:#fff;}
-.inv-body{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(72px + env(safe-area-inset-top,0px)) 14px calc(28px + env(safe-area-inset-bottom,0px));max-width:720px;width:100%;margin:0 auto;box-sizing:border-box;}
+.inv-edit-notice{margin:0 0 14px;padding:10px 12px;border:1px solid var(--vg-color-border);border-inline-start:3px solid var(--vg-color-primary);border-radius:13px;background:var(--vg-color-primary-soft);color:var(--vg-color-text-muted);font-size:13px;font-weight:500;line-height:1.7;} .inv-body{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(72px + env(safe-area-inset-top,0px)) 14px calc(28px + env(safe-area-inset-bottom,0px));max-width:720px;width:100%;margin:0 auto;box-sizing:border-box;}
 .inv-section{margin-bottom:24px;}
 .inv-section-title{font-size:13px;font-weight:600;color:var(--vg-color-text-muted);margin:0 0 10px;}
 .inv-section-title-optional{font-weight:400;color:var(--vg-color-text-muted);opacity:.75;}
@@ -571,6 +571,7 @@ header,
 nav,
 .fab,
 .toast,
+.toast-stack,
 .bottom-nav,
 button.app-back,
 main,
