@@ -53,7 +53,7 @@ html[data-theme="dark"] .more-sheet-item.active .more-sheet-item-ico{background:
 html[data-theme="dark"] .more-sheet-item-chevron{color:var(--vg-color-text-muted);}
 html[data-theme="dark"] .card,
 html[data-theme="dark"] .dash-health-row,
-html[data-theme="dark"] .dash-qa-btn,
+
 html[data-theme="dark"] .dash-activity-section,
 html[data-theme="dark"] .cust-summary,
 html[data-theme="dark"] .tx-details,
@@ -131,7 +131,6 @@ html[data-theme="dark"] .inv-discount-type{background:rgba(255,255,255,.07);}
 html[data-theme="dark"] .inv-discount-type-btn.is-active{background:var(--vg-color-surface);color:var(--vg-color-primary);box-shadow:0 1px 4px rgba(0,0,0,.28);}
 html[data-theme="dark"] .inv-line-avg-cost{background:rgba(255,255,255,.06);color:var(--vg-color-text-secondary);}
 html[data-theme="dark"] .inv-line-avg-cost.is-below{background:var(--vg-color-danger-soft);color:var(--vg-color-danger);}
-html[data-theme="dark"] .dash-qa-label{color:var(--vg-color-text);}
 html[data-theme="dark"] .dashboard-eyebrow{color:var(--vg-color-text-muted);}
 html[data-theme="dark"] button.app-back{background:rgba(255,255,255,.08);}
 html[data-theme="dark"] .prod-drop-ico{background:var(--vg-color-primary-soft);}
@@ -171,7 +170,6 @@ html[data-theme="dark"] .tech-label{color:var(--vg-color-text);}
 html[data-theme="dark"] .tech-chevron{color:var(--vg-color-text-muted);}
 html[data-theme="dark"] .dash-health-value.debt{color:var(--vg-color-danger);}
 html[data-theme="dark"] .dash-health-link:active,
-html[data-theme="dark"] .dash-qa-btn:active,
 html[data-theme="dark"] .cust-actions-secondary .btn:active{background:var(--vg-color-surface-soft);}
 html[data-theme="dark"] .product-profit-pct{color:var(--vg-color-text);background:var(--vg-color-primary-soft);}
 html[data-theme="dark"] .inv-summary-quiet .value{color:var(--vg-color-text-secondary);}
@@ -198,11 +196,16 @@ html[data-theme="dark"] .app-icon,
 html[data-theme="dark"] .bottom-nav-item .bn-ico,
 html[data-theme="dark"] .dash-section-ico,
 html[data-theme="dark"] .dash-qa-ico{color:var(--vg-color-icon);}
+html[data-theme="dark"] .dash-glass-capsule{background:var(--vg-glass-sheen),var(--vg-glass-tint);border-color:var(--vg-glass-border);box-shadow:var(--vg-glass-rim),var(--vg-shadow-raised);}
+html[data-theme="dark"] .dash-glass-action,html[data-theme="dark"] .dash-glass-trigger{color:var(--vg-color-text);}
+html[data-theme="dark"] .dash-glass-action-label{color:var(--vg-color-text-secondary);}
+html[data-theme="dark"] .dash-glass-capsule[data-open="true"]{box-shadow:var(--vg-glass-rim),0 14px 38px rgba(0,0,0,.45);}
+@media (prefers-reduced-transparency:reduce){html[data-theme="dark"] .dash-glass-capsule{background:var(--vg-color-surface);}}
 html[data-theme="dark"] .bottom-nav-item.active .bn-ico,
 html[data-theme="dark"] .bottom-nav-item.active .bn-ico .app-icon{color:var(--vg-color-primary);}
 html[data-theme="dark"] .card,
 html[data-theme="dark"] .dash-health-row,
-html[data-theme="dark"] .dash-qa-btn,
+
 html[data-theme="dark"] .dash-activity-section,
 html[data-theme="dark"] .cust-summary,
 html[data-theme="dark"] .prospect-daily-target,
@@ -217,3 +220,8 @@ html[data-theme="dark"] .gc-track{background:rgba(255,255,255,.08);}
 html[data-theme="dark"] .gc-pill:not(.is-on){background:rgba(255,255,255,.07);}
 html[data-theme="dark"] .gc-line{border-bottom-color:var(--vg-color-divider);}
 html[data-theme="dark"] .action-row:not(.action-row-critical):not(.action-row-high)::after{background:rgba(255,255,255,.16);}
+
+/* v181 — dark capsule glass */
+html[data-theme="dark"] .dash-glass-capsule{background:linear-gradient(160deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.05) 55%,rgba(255,255,255,.11) 100%);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-color:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 -1px 0 rgba(255,255,255,.04),0 8px 22px rgba(0,0,0,.35);}
+html[data-theme="dark"] .dash-glass-capsule::before{background:radial-gradient(120% 90% at 20% 0%,rgba(255,255,255,.16),rgba(255,255,255,0) 55%);}
+html[data-theme="dark"] .dash-glass-capsule[data-open="true"]{box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 16px 40px rgba(0,0,0,.5);}

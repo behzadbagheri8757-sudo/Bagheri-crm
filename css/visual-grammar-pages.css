@@ -472,9 +472,6 @@ details[open]>summary .rp-sum-chev{transform:rotate(90deg);}
 #main .dashboard-shell .dash-action-queue>.action-row:last-child{border-bottom:0;}
 #main .dashboard-shell .action-badge{background:var(--vg-color-neutral-soft);}
 #main .dashboard-shell .dash-activity-section{border:1px solid var(--vg-color-border);border-radius:var(--vg-radius-raised);}
-#main .dashboard-shell .dash-qa-btn{border:1px solid var(--vg-color-border);border-radius:var(--vg-radius-raised);}
-#main .dashboard-shell .dash-qa-btn:active{background:var(--vg-color-surface-soft);transform:none;opacity:.7;}
-#main .dashboard-shell .dash-qa-label{color:var(--vg-color-text-secondary);}
 #main .dashboard-shell .bp-dashboard-watch-card,
 #main .dashboard-shell .bp-dashboard-alert{border:1px solid var(--vg-color-border);border-radius:var(--vg-radius-raised);}
 #main .dashboard-shell .bp-dashboard-alert{padding-inline:16px;}
@@ -713,7 +710,6 @@ html .inv-sheet-v2 .inv-profit-summary .amount{font-size:15px;font-weight:600;fo
 #main .dashboard-shell .dashboard-block>.dash-activity,
 #main .dashboard-shell .bp-dashboard-alert,
 #main .dashboard-shell .bp-dashboard-watch-card,
-#main .dashboard-shell .dash-qa-btn,
 #main .dashboard-shell .dash-activity-section,
 .rp-card,
 .rp-hero,
@@ -1168,6 +1164,15 @@ html .inv-sheet-v2 .inv-rows > .inv-row:last-child{border-bottom:0;}
 html .inv-sheet-v2 .inv-rows > .inv-row .inv-row-label{font-size:15px;font-weight:400;color:var(--vg-color-text);}
 html .inv-sheet-v2 .inv-rows > .inv-row .inv-row-value{font-size:15px;font-weight:500;color:var(--vg-color-text);}
 
+/* Named buyer row: full-width iOS touch target and reliable Safari text rendering. */
+html .inv-sheet-v2 .inv-rows > .inv-row.inv-row-buyer{display:block;min-height:0;padding:10px 16px 12px;cursor:text;}
+html .inv-sheet-v2 .inv-buyer-field{display:flex;flex-direction:column;gap:2px;width:100%;min-width:0;}
+html .inv-sheet-v2 .inv-buyer-field .inv-row-label{display:flex;align-items:center;width:100%;min-height:44px;cursor:text;}
+html .inv-sheet-v2 .inv-row-buyer .inv-row-input{display:block;box-sizing:border-box;width:100%;height:46px;min-height:44px;flex:none;padding:0 12px;border:1px solid var(--vg-color-divider);border-radius:10px;background:var(--vg-color-surface-soft);color:var(--vg-color-text);-webkit-text-fill-color:var(--vg-color-text);caret-color:var(--vg-color-primary);font:inherit;font-size:16px;line-height:1.4;text-align:start;opacity:1;-webkit-appearance:none;appearance:none;user-select:text;-webkit-user-select:text;touch-action:manipulation;}
+html .inv-sheet-v2 .inv-row-buyer .inv-row-input::placeholder{color:var(--vg-color-text-muted);-webkit-text-fill-color:var(--vg-color-text-muted);opacity:.8;}
+html .inv-sheet-v2 .inv-row-buyer .inv-row-input:focus{outline:2px solid var(--vg-color-primary-soft);outline-offset:1px;border-color:var(--vg-color-primary);}
+
+
 /* ---- فاکتور مرحلهٔ ۳: اقلام به‌صورت ردیف iOS با استپر تعداد و حذف ---- */
 html .inv-sheet-v2 .inv-items .inv-line{padding:12px 16px;border:0;border-bottom:0.5px solid rgba(60,60,67,0.12);border-radius:0;background:transparent;box-shadow:none;}
 html .inv-sheet-v2 .inv-items .inv-line:last-child{border-bottom:0;}
@@ -1203,8 +1208,19 @@ html .inv-picker-list .prod-drop-chevron{color:var(--vg-color-text-muted);font-s
 html .inv-picker-empty{padding:28px 12px;text-align:center;font-size:14px;color:var(--vg-color-text-muted);}
 
 /* ---- فاکتور: پنل روش دریافت زیر سگمنت (نه روی آن)، تا لنز و انتخاب دیده شوند ---- */
-html .inv-sheet-v2 .inv-payment-backdrop{display:none;}
-html .inv-sheet-v2 .inv-payment-panel{position:static;transform:none;left:auto;bottom:auto;width:auto;max-height:none;margin:0 0 12px;padding:14px 16px;border-radius:12px;background:var(--vg-color-surface);box-shadow:none;border:0.5px solid rgba(60,60,67,0.12);}
+html .inv-sheet-v2 .inv-payment-backdrop{display:block;position:fixed;inset:0;z-index:79;background:rgba(0,0,0,.42);}
+html .inv-sheet-v2 .inv-payment-panel{position:fixed;left:0;right:0;bottom:0;transform:translateY(0);width:100%;max-width:none;max-height:min(82vh,calc(100dvh - env(safe-area-inset-top,0px) - 12px));overflow:auto;margin:0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));border-radius:24px 24px 0 0;background:var(--vg-color-surface);box-shadow:0 -12px 40px rgba(0,0,0,.16);border:0;z-index:80;animation:invPaymentSheetIn .24s cubic-bezier(.2,.8,.2,1);}
+html .inv-sheet-v2 .inv-payment-grabber{width:36px;height:5px;border-radius:999px;background:var(--vg-color-text-muted);opacity:.38;margin:0 auto 16px;flex:none;}
+html .inv-sheet-v2 .inv-payment-panel .shamsi-date{display:block;position:relative;width:100%;min-height:46px;margin:0 0 12px;}
+html .inv-sheet-v2 .inv-payment-panel input.shamsi-date-field{display:flex;width:100%;height:auto;min-height:46px;box-sizing:border-box;align-items:center;padding:11px 13px;border:1px solid var(--vg-color-border);border-radius:14px;background:var(--vg-color-surface-soft);color:var(--vg-color-text);font:inherit;font-size:16px;text-align:right;cursor:pointer;-webkit-appearance:none;appearance:none;}
+html .inv-sheet-v2 .inv-payment-panel input.shamsi-date-field:focus-visible{outline:0;border-color:var(--vg-color-primary);box-shadow:0 0 0 3px var(--vg-color-primary-soft);}
+html .inv-sheet-v2 .inv-payment-panel>textarea{display:block;width:100%;min-height:76px;box-sizing:border-box;margin:0 0 12px;padding:11px 13px;border:1px solid var(--vg-color-border);border-radius:14px;background:var(--vg-color-surface-soft);color:var(--vg-color-text);font:inherit;font-size:15px;line-height:1.55;resize:vertical;}
+html .inv-sheet-v2 .inv-payment-panel>textarea:focus-visible{outline:0;border-color:var(--vg-color-primary);box-shadow:0 0 0 3px var(--vg-color-primary-soft);}
+html .inv-sheet-v2 .inv-payment-check-due{display:block;margin:10px 0 12px;}
+html .inv-sheet-v2 .inv-check-details{display:grid;grid-template-columns:1fr;gap:6px;margin:12px 0 14px;padding-top:12px;border-top:0.5px solid var(--vg-color-divider);}
+html .inv-sheet-v2 .inv-check-details label{font-size:12px;color:var(--vg-color-text-secondary);margin-top:5px;}
+html .inv-sheet-v2 .inv-check-details input,html .inv-sheet-v2 .inv-check-details textarea{box-sizing:border-box;width:100%;min-height:42px;padding:10px 12px;border:1px solid var(--vg-color-border);border-radius:10px;background:var(--vg-color-surface-soft);color:var(--vg-color-text);font:inherit;font-size:16px;}
+@keyframes invPaymentSheetIn{from{transform:translateY(24px);opacity:.7}to{transform:translateY(0);opacity:1}}
 html .inv-sheet-v2 .inv-payment-actions .inv-payment-action{min-height:52px;gap:2px;}
 
 /* ---- فاکتور: ردیف «افزودن قلم جدید» به‌صورت ردیف iOS (هم‌راستا با ردیف‌های گروه) ---- */
