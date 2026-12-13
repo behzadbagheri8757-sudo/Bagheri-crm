@@ -751,6 +751,11 @@ function validateBackupShape(parsed){
   const productIds=new Set(parsed.products.map(x=>String(x.id)));
   const customerIds=new Set(parsed.customers.map(x=>String(x.id)));
   const invoiceIds=new Set(parsed.invoices.map(x=>String(x.id)));
+  for(const customer of parsed.customers){
+    if(customer.oneOffType != null && (!customer.oneOff || !['aggregate','named'].includes(String(customer.oneOffType)))) return false;
+    if(customer.conversionEventSeq != null && (!Number.isInteger(Number(customer.conversionEventSeq)) || Number(customer.conversionEventSeq)<0)) return false;
+    if(customer.conversionDeferredAtEventSeq != null && (!Number.isInteger(Number(customer.conversionDeferredAtEventSeq)) || Number(customer.conversionDeferredAtEventSeq)<0)) return false;
+  }
   // Supplier purchases/payments/returns previously had no content validation
   // beyond top-level id uniqueness — a corrupt amount or dangling productId
   // would silently pass through to normalizeData(), which coerces bad

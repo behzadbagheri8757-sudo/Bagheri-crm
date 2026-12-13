@@ -36,7 +36,7 @@ function customerTotals(cid, ctx){
   const calculate = function(){
     const invTotal = customerInvoices(cid, ctx).reduce((s,i)=>s+i.total,0);
     const payTotal = customerPayments(cid, ctx).reduce((s,p)=>s+p.amount,0);
-    const checkTotal = customerChecks(cid, ctx).reduce((s,c)=>s+c.amount,0);
+    const checkTotal = customerChecks(cid, ctx).filter(c=>c.status!=='bounced').reduce((s,c)=>s+c.amount,0);
     const cashOnlyTotal = customerPayments(cid, ctx).filter(p=>['cash','card','transfer'].includes(p.method)).reduce((s,p)=>s+p.amount,0);
     const discountTotal = customerPayments(cid, ctx).filter(p=>p.method==='discount').reduce((s,p)=>s+p.amount,0);
     const returnTotal = customerPayments(cid, ctx).filter(p=>p.method==='return').reduce((s,p)=>s+p.amount,0);
@@ -64,7 +64,15 @@ function invoiceDiscountAmount(inv){
 
 /** مبلغ ثبت‌شده روی خود فاکتور (فیلدهای cash/card/transfer/check) — بدون تغییر منطق ذخیره */
 function invoiceOnRecordPaid(inv){
-  return (inv.cashPaid||0) + (inv.cardPaid||0) + (inv.transferPaid||0) + (inv.checkPaid||0);
+  if(!inv) return 0;
+  // A bounced linked check is a reversed settlement, not a payment.
+  // Legacy invoices without linked check rows retain their historical checkPaid value.
+  const linkedChecks = (data.checks||[]).filter(c=>c && c.invoiceId===inv.id);
+  const linkedCheckTotal = linkedChecks.reduce((sum,c)=>sum+(c.status==='bounced'?0:(Number(c.amount)||0)),0);
+  const effectiveCheck = linkedChecks.length
+    ? Math.min(Number(inv.checkPaid)||0, linkedCheckTotal)
+    : (Number(inv.checkPaid)||0);
+  return (inv.cashPaid||0) + (inv.cardPaid||0) + (inv.transferPaid||0) + effectiveCheck;
 }
 
 /**
@@ -96,6 +104,7 @@ function buildDebtAllocationForAmount(ds, cid, amount, excludeId){
   const tally = function(list){
     (list||[]).forEach(function(x){
       if(x.customerId !== cid) return;
+      if(x.status === 'bounced') return;
       if(x.invoiceId) return; // پرداخت/چک با مقصد مشخص، بیرون از این محاسبه است
       if(excludeId && x.id === excludeId) return;
       if(!Array.isArray(x.debtAllocations)) return;
@@ -213,7 +222,7 @@ function customerFifoAllocation(cid){
     });
   });
   (data.checks||[]).forEach(function(c){
-    if(c.customerId!==cid) return;
+    if(c.customerId!==cid || c.status==='bounced') return;
     // Checks are ordered by dueDate only; check.date is intentionally ignored.
     pushEvent({
       kind: 'check',
@@ -844,7 +853,7 @@ function globalTotals(ctx, skipMemo){
   // همان منطق customerProfit برای همه مشتریان (فاکتور − حاشیه برگشت − تخفیف تراکنشی)
   const totalProfit = data.customers.reduce((s,c)=>s + customerProfit(c.id, ctx), 0);
   const totalReceived = data.payments.filter(p=>['cash','card','transfer'].includes(p.method)).reduce((s,p)=>s+p.amount,0);
-  const outstandingChecks = data.checks.filter(c=>c.status!=='cleared').reduce((s,c)=>s+c.amount,0);
+  const outstandingChecks = data.checks.filter(c=>c.status==='pending').reduce((s,c)=>s+c.amount,0);
   const customerDebt = data.customers.reduce((s,c)=>{
     const t = customerTotals(c.id, ctx);
     return s + Math.max(t.balance,0);
@@ -864,7 +873,7 @@ function globalTotals(ctx, skipMemo){
 function checksDueSoon(){
   const now = new Date();
   return data.checks.filter(c=>{
-    if(c.status==='cleared') return false;
+    if(c.status==='cleared' || c.status==='bounced') return false;
     const due = new Date(c.dueDate);
     const diffDays = (due - now)/86400000;
     return diffDays <= 3;
@@ -1523,7 +1532,7 @@ function _relationshipCompute(cid, ctx){
   const base = { customerId: cid, asOfDate: asOf, purchaseDays: 0, cycleDays: null, gapDays: null, lastPurchaseDate: null };
 
   if(cust && cust.oneOff){
-    return Object.assign(base, { status: 'not_applicable', color: null, label: 'مشتری یک‌بار‌مصرف', reason: 'ارزیابی رابطه برای مشتری یک‌بار‌مصرف معنا ندارد' });
+    return Object.assign(base, { status: 'not_applicable', color: null, label: 'مشتری بالقوه', reason: 'ارزیابی رابطه برای مشتری بالقوه معنا ندارد' });
   }
 
   const pd = _relationshipPurchaseDays((ctx.customerInvoices(cid) || []), ctx, cid);
@@ -2041,19 +2050,9 @@ const HISTORY_REASON_LABEL = {
 };
 
 function historyNormalize(str){
-  const s = String(str == null ? '' : str);
-  let out = '';
-  for(let i = 0; i < s.length; i++){
-    const c = s.charCodeAt(i);
-    if(c >= 0x06F0 && c <= 0x06F9) out += String.fromCharCode(48 + c - 0x06F0);
-    else if(c >= 0x0660 && c <= 0x0669) out += String.fromCharCode(48 + c - 0x0660);
-    else if(c === 0x064A || c === 0x0649) out += '\u06CC';       // ي ى -> ی
-    else if(c === 0x0643) out += '\u06A9';                       // ك -> ک
-    else if(c === 0x200C) out += ' ';                            // نیم‌فاصله -> فاصله
-    else if(c >= 0x41 && c <= 0x5A) out += String.fromCharCode(c + 32);
-    else out += s.charAt(i);
-  }
-  return out;
+  return typeof normalizePersianSearchText === 'function'
+    ? normalizePersianSearchText(str)
+    : String(str == null ? '' : str).trim().toLowerCase();
 }
 
 /* Query -> tokens. A number followed by a unit word (میلیون/هزار/m/k) becomes ONE numeric token. */

@@ -56,11 +56,62 @@ let dbInstance = null;
 let custFilter = 'all';
 let custSortByDebt = false;
 
-/* مشتری یک‌بار‌مصرف («متفرقه»): فروش‌های پراکندهٔ آدم‌های مختلف زیر یک حساب.
-   - موتورهای رفتاری (پیشنهاد روزانه، اولویت، Watch) آن را نمی‌بینند → isTrackedCustomer
-   - حسابداری، بدهی و هشدار وصول مثل بقیه می‌ماند
-   - روی فاکتور «نام خریدار» (buyerName) دارد تا بدهی‌ها قاطی نشوند */
+/* One-off identity states:
+   - aggregate: public «متفرقه» account; unnamed sales only, buyerName is resolved to a separate identity at save.
+   - named: one-off person with a dedicated customerId; independent ledger, not tracked by Intelligence until conversion.
+   - official: oneOff=false; normal customer lifecycle.
+   Accounting always keys invoices/payments/checks by customerId. */
 function isOneOffCustomer(c){ return !!(c && c.oneOff); }
+function isAggregateOneOffCustomer(c){
+  if(!c || !c.oneOff) return false;
+  if(c.oneOffType === 'aggregate') return true;
+  return !c.oneOffType && /^\s*متفرقه\s*$/.test(String(c.name||''));
+}
+function isNamedOneOffCustomer(c){ return !!(c && c.oneOff && c.oneOffType === 'named'); }
+function normalizePersianSearchText(value){
+  return String(value == null ? '' : value)
+    .normalize('NFKC')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/ة/g, 'ه')
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
+    .replace(/ـ/g, '')
+    .replace(/[۰-۹]/g, function(d){ return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+    .replace(/[٠-٩]/g, function(d){ return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+    .replace(/[\s\u200c\u200d\ufeff]+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+function normalizeOneOffBuyerName(value){
+  // Identity key: Persian/Arabic letter variants and all whitespace are ignored.
+  // Thus «محمدعلیزاده»، «محمد علیزاده» and ZWNJ variants resolve to one exact key.
+  return normalizePersianSearchText(value).replace(/ /g, '');
+}
+function isValidOneOffConversionInvoice(inv){
+  if(!inv || !inv.id || inv.deletedAt || inv.isDeleted || inv.deleted === true || inv.voidedAt || inv.isVoided || inv.voided === true || inv.cancelled === true || inv.isDraft) return false;
+  var status = String(inv.status || '').toLowerCase();
+  if(['draft','deleted','void','voided','cancelled','canceled','aborted','return'].indexOf(status) >= 0) return false;
+  if(inv.type === 'return' || inv.kind === 'return' || inv.isReturn === true) return false;
+  return true;
+}
+function oneOffValidInvoiceCount(customerId, src){
+  var invoices = (src && src.invoices) || (typeof data !== 'undefined' && data.invoices) || [];
+  return invoices.filter(function(inv){ return inv && inv.customerId === customerId && isValidOneOffConversionInvoice(inv); }).length;
+}
+// حساب بالقوهٔ اسم‌دار هیچ‌جای داشبورد (فاکتور، ویزیت، اکشن، پیگیری، چک، وعده) را نشان نمی‌دهد.
+// تنها راه دیده‌شدن آن کارت «پیشنهاد تبدیل به مشتری» است (oneOffConversionEligible).
+function oneOffDashboardVisible(customer, src){
+  return !isNamedOneOffCustomer(customer);
+}
+function oneOffConversionEligible(customer, src){
+  if(!isNamedOneOffCustomer(customer)) return false;
+  var count = oneOffValidInvoiceCount(customer.id, src);
+  if(count < 4) return false;
+  var seq = Math.max(0, Number(customer.conversionEventSeq) || 0);
+  var deferred = customer.conversionDeferredAtEventSeq;
+  return deferred == null || seq > Number(deferred);
+}
 function isTrackedCustomer(c){ return !!(c && c.active !== false && !c.oneOff); }
 
 function emptyData(){
@@ -84,4 +135,3 @@ function emptyData(){
   // default, and automatically covered by the existing backup/restore.
   return { products: [], customers: [], invoices: [], payments: [], checks: [], paymentPromises: [], deliveryPromises: [], suppliers: [], inventoryLayers: [], invoiceSeq: 1000, schemaVersion: CURRENT_SCHEMA_VERSION, regions: [], routes: [], neighborhoods: [], analysisGroups: [] };
 }
-
