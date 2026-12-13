@@ -7,6 +7,10 @@
  */
 'use strict';
 
+/* CHANGED: v164 -> v167 — check due-date visibility, payment-sheet date-field styling, and week-grid calendar routing for all check dates. */
+/* CHANGED: v163 -> v164 — expanded customer/supplier check metadata, native invoice payment sheet, and bounced-check receivable reversal. */
+/* CHANGED: v172 -> v173 — in-place customer activation: the presented sheet is captured once and passed to every activation (no DOM fallback); no fallback sheet, failure shows a toast and opens nothing; dirty listeners bind after the selection event so picking a customer no longer marks the form dirty. No financial, stock, data or storage logic changed. */
+/* CHANGED: v156 -> v157 — named one-off customer identity, conversion and migration workflows; existing shell assets changed, so the offline cache must refresh. No new shell paths. */
 /* CHANGED: v56 -> v57 (More bottom sheet converted to a dedicated full-page
    SPA route #/more. New view js/views/more.js added to the precache list;
    old More sheet code and CSS left in place for rollback. No other shell
@@ -83,7 +87,11 @@
 /* CHANGED: v111 -> v112 — UI typography, shared segmented filters, theme-aware form colors and validation states. Removed the obsolete bundled font asset from the offline precache. */
 /* Previous v110 -> v111 — 00-chrome.css and 10-disclosure.css were missing from PRECACHE_URLS (first load / offline showed unstyled header and disclosure surfaces until the network fetch finished). Both added; cache bumped so devices re-fetch the updated CSS instead of serving the stale cached copy. */
 /* CHANGED: v98 -> v99 (Soft iOS look: CSS-only visual refresh — tokens in visual-grammar.css and a new layer at the end of visual-grammar-pages.css. No asset list, route or business logic changed.) */
-const CACHE_NAME = 'baqeri-shell-v156';
+/* CHANGED: v157 -> v158 — Hide named one-off identities below the four-valid-invoice threshold across dashboard surfaces; move legacy migration lookup into the searched one-off customer section. */
+/* CHANGED: v159 -> v160 — Named One-Off UI/UX: potential-customer wording/badge, buyer input touch target and live identity feedback, styled legacy-history action. */
+/* CHANGED: v161 -> v162 — route scroll-restoration fixes; router asset refresh only. */
+/* CHANGED: v177 -> v178 — dashboard quick actions replaced by an animated, accessible Liquid Glass capsule; existing action handlers and CRM operations preserved. */
+const CACHE_NAME = 'baqeri-shell-v182';
 
 /* CHANGED: v117 -> v118 — Restored unified section-heading styling from the blue patch on top of the product purchase-history baseline. No prospect-evaluation UX, segment, data, schema or business-logic changes. */
 
