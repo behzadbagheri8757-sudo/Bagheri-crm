@@ -100,9 +100,10 @@
         return calculateCustomerRisk(cid, ctx, true);
       });
     }
-    const signals = (typeof extractCustomerSignals === 'function')
+    let signals = (typeof extractCustomerSignals === 'function')
       ? (extractCustomerSignals(cid, ctx) || [])
       : [];
+    // Final behavioral/product decision gates are owned by extractCustomerSignals.
 
     // ACK: attach the seller's live decisions to the signals (in place) BEFORE scoring.
     // Priority and Action receive these same signal objects via risk.signals. Dormant
@@ -168,4 +169,5 @@
 
   global.calculateCustomerRisk = calculateCustomerRisk;
 
+  global._levelFromScoreForTest = _levelFromScore;   // v118 step 6 test seam (item 3)
 })(typeof window !== 'undefined' ? window : this);

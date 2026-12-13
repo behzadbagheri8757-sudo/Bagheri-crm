@@ -49,8 +49,31 @@
   /* v117: shared reference date of the analysis context (ctx.asOfDate); without a context it is the system day. */
   function _sigToday(ctx) {
     if (typeof analysisToday === 'function') return analysisToday(ctx);
-    return (typeof todayISO === 'function') ? todayISO() : new Date().toISOString().slice(0, 10);
+    return (typeof todayISO === 'function') ? todayISO() : localDayOf(new Date());
   }
+
+  /* v118 (item 1) — fail-open stays; failures become traceable.
+     Each (scope + message) is printed once per session; every occurrence is counted in
+     global.__intelErrorCounts so tests and diagnostics can see repeats without log floods. */
+  var _intelErrCounts = Object.create(null);
+  function _logIntelError(scope, cid, err) {
+    try {
+      var msg = (err && err.message) ? String(err.message) : String(err);
+      var key = scope + '|' + msg;
+      var n = (_intelErrCounts[key] || 0) + 1;
+      _intelErrCounts[key] = n;
+      if (n === 1 && typeof console !== 'undefined' && console && console.error) {
+        console.error('[intelligence] ' + scope + ' cid=' + cid + ': ' + msg);
+      }
+    } catch (eLog) { /* logging must never throw */ }
+  }
+  function _markPolicyError(list, cid, err) {
+    try {
+      var msg = (err && err.message) ? String(err.message) : String(err);
+      Object.defineProperty(list, '_policyError', { value: msg, enumerable: false, configurable: true, writable: true });
+    } catch (eMark) { /* ignore */ }
+  }
+  global.__intelErrorCounts = _intelErrCounts;
   function _sigDaysAgo(iso, ctx) {
     if (typeof analysisDaysAgo === 'function') return analysisDaysAgo(iso, ctx);
     return (typeof daysAgo === 'function') ? daysAgo(iso) : null;
@@ -146,13 +169,24 @@
    * Computed ONCE per extraction call (extractCustomerSignals /
    * extractWatchObservations) and passed down — never re-scanned per signal.
    */
+  /* v118 (items 4, 8): the purchase invoices of a customer, valid under the shared predicate and in the
+     shared order. Reference day = ctx.asOfDate (through _sigToday). */
+  function _purchaseInvoicesOf(cid, ctx) {
+    return purchaseInvoicesFor(cid, ctx);   /* v118 step 5: shared list (predicate + fully returned excluded) */
+  }
+  function _distinctPurchaseDays(list) {
+    var seen = Object.create(null), n = 0;
+    for (var i = 0; i < list.length; i++) {
+      var d = purchaseDayOf(list[i]);
+      if (d && !seen[d]) { seen[d] = true; n++; }
+    }
+    return n;
+  }
+
   function _getConfirmedLateProductIds(cid, ctx) {
     var ids = Object.create(null);
     if (typeof customerInvoices !== 'function') return ids;
-    var invs = customerInvoices(cid, ctx).slice().sort(function (a, b) {
-      return String(a.date || '').localeCompare(String(b.date || ''))
-        || String(a.number || '').localeCompare(String(b.number || ''));
-    });
+    var invs = _purchaseInvoicesOf(cid, ctx);
     var count = invs.length;
     var mid = Math.floor(count / 2);
     var late = invs.slice(mid);
@@ -303,7 +337,8 @@
     };
   }
   function _basketShrinkSignal(cid, b, out, productsById, lateProductIds) {
-    if (!(b.invoiceCount >= 4)) return;
+    /* v118 (item 4): the purchase-count gate counts distinct purchase days */
+    if (!((typeof b.purchaseDayCount === 'number' ? b.purchaseDayCount : b.invoiceCount) >= 4)) return;
     const declining = Array.isArray(b.decliningProducts) ? b.decliningProducts : [];
     if (!(declining.length >= 1)) return;
     // Product Analysis Group: a decline that's actually a same-group SKU
@@ -402,7 +437,7 @@
     // Fallback only when visit cadence is unavailable.
     if (typeof visitCadence === 'function' && visitCadence(cid, ctx)) return;
     if (!b.lastVisit) return;
-    if (b.invoiceCount < 2) return;
+    if ((typeof b.purchaseDayCount === 'number' ? b.purchaseDayCount : b.invoiceCount) < 2) return;
 
     const lastVisitDate = b.lastVisit.date;
     if (!lastVisitDate) return;
@@ -545,13 +580,316 @@
   /* ---------------------------------------------------------
      Main entry point
      --------------------------------------------------------- */
+
+  // Integrated decision rules (formerly alert_policy.js). This is the single final gate.
+const CHANGELOG = [
+  'C1 شمارش خرید خانواده‌آگاه (analysisGroupId)',
+  'C2 گیت ۱٫۵ برابر چرخه فقط برای LINE_DROP / LINE_DROP_WATCH',
+  'C3 حذف قانون گرم‌شدن ۹۰ روزه',
+  'C4 تغییر واقعی: کاهش مطلق + نسبی ≥۳۰٪ در بازه‌ی اخیر (بازه‌ی دوم فقط تأیید)',
+  'C4b توقف منظم فقط «بررسی»: ≥۳ فاصله (≥۴ خرید)، چرخه‌ی پایدار (CV≤۰٫۵)، عقب‌افتادن >۱٫۵ برابر',
+  'C5 کالای کلیدی: ≥۳ خرید؛ ۲ خرید فقط «کالای کم‌تکرار — بررسی» با فاصله‌ی ≥۱۴ روز و عقب‌افتادن',
+  'C6 تأخیر خرید (SKU_DELAY) → «تأخیر خرید — بررسی کنید»',
+  'C7 MULTI_SKU_DECLINE فقط با تغییر واقعی (C4) یا بررسی (C4b/C8) باقی می‌ماند',
+  'C8 «کاهش ارزش — بررسی کنید»: تعداد ثابت، ارزش خرید ≥۳۰٪ کمتر از یک چرخه‌ی قبل',
+  'V1 حذف‌شد: قانون حجم بر اساس شمارش فاکتور (آزمایش‌شده، ۶ درست حذف و ۴ خطا اضافه کرد). هر قانون حجم آینده باید بر ارزش خرید باشد',
+];
+const PRIORITY = [
+  ['KEY_PRODUCT_LOST','KEY_PRODUCT_LOST_WATCH'],
+  ['COMBINED_SKU_DETERIORATION','COMBINED_SKU_WATCH'],
+  ['SKU_DELAY','SKU_DELAY_WATCH'],
+  ['SKU_FREQUENCY_DROP','SKU_FREQUENCY_DROP_WATCH'],
+  ['SKU_QUANTITY_DROP','SKU_QUANTITY_DROP_WATCH'],
+  ['LINE_DROP','LINE_DROP_WATCH'],
+  ['MULTI_SKU_DECLINE'],
+];
+const PRODUCT_CATS = new Set(PRIORITY.flat());
+const STOP_CATS = new Set(['KEY_PRODUCT_LOST','KEY_PRODUCT_LOST_WATCH','LINE_DROP','LINE_DROP_WATCH']);
+const LINE_CATS = new Set(['LINE_DROP','LINE_DROP_WATCH']);
+const CHANGE_CATS = new Set(['SKU_FREQUENCY_DROP','SKU_FREQUENCY_DROP_WATCH','SKU_QUANTITY_DROP','SKU_QUANTITY_DROP_WATCH','COMBINED_SKU_DETERIORATION','COMBINED_SKU_WATCH','MULTI_SKU_DECLINE']);
+const DELAY_CATS = new Set(['SKU_DELAY','SKU_DELAY_WATCH']);
+const VISIT_CATS = new Set(['VISIT_CONVERSION_LOW','CONSECUTIVE_NO_ORDER']);
+const VOLUME_CATS = new Set(['PURCHASE_DECLINE_SEVERE','PURCHASE_DECLINE_MILD','BASKET_SHRINK','BASKET_SHRINK_WATCH','BEHIND_PATTERN','BEHIND_PATTERN_WATCH']);
+const prio = c => { const i = PRIORITY.findIndex(g => g.includes(c)); return i < 0 ? 99 : i; };
+const DAY = 864e5;
+const DEFAULTS = {
+  bulkOn: true, bulkMult: 2.5,
+  pauseOn: true, regMinInv: 4, regWindow: 180, regCv: 0.5, pauseGapMin: 21, pauseReturnDays: 7,
+  shareMin: 0.03, shareWindow: 180,
+};
+function cvOf(arr) { const m = arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0; if (!m) return 99; const sd = Math.sqrt(arr.reduce((a,b)=>a+(b-m)**2,0)/arr.length); return sd/m; }
+function customerState(ctx, C) {
+  const now = d2(ctx.today);
+  const inv = ctx.invoices.slice().sort(invoiceOrderCmp);
+  const dts = Array.from(new Set(inv.map(i=>String(i.date || '').slice(0,10)).filter(Boolean)));
+  const st = { paused: false, returned: false, regular: false, cv: null, lastGap: null, sinceLastInv: null };
+  if (!C.pauseOn || dts.length < 3) return st;
+  const lastDate = dts[dts.length-1];
+  st.lastGap = (d2(lastDate) - d2(dts[dts.length-2])) / DAY;
+  st.sinceLastInv = (now - d2(lastDate)) / DAY;
+  const gapsOf = arr => { const g = []; for (let i = 1; i < arr.length; i++) g.push((d2(arr[i]) - d2(arr[i-1])) / DAY); return g; };
+  const inWin = arr => arr.filter(d => (now - d2(d)) / DAY <= C.regWindow);
+  const regAll = inWin(dts); const cvAll = cvOf(gapsOf(regAll));
+  if (st.sinceLastInv > C.pauseGapMin && regAll.length >= C.regMinInv && cvAll <= C.regCv) { st.paused = true; st.regular = true; st.cv = cvAll; }
+  const before = inWin(dts.slice(0, -1)); const cvB = cvOf(gapsOf(before));
+  if (st.lastGap >= C.pauseGapMin && st.sinceLastInv <= C.pauseReturnDays && before.length >= C.regMinInv && cvB <= C.regCv) { st.returned = true; st.regular = true; st.cv = cvB; }
+  return st;
+}
+function shareOf(ctx, famIds, C) {
+  const now = d2(ctx.today), W = C.shareWindow * DAY;
+  let fam = 0, all = 0;
+  for (const i of ctx.invoices) {
+    const age = now - d2(i.date); if (age < 0 || age > W) continue;
+    /* v118 (item 5): gross after discount (line + allocated invoice discount), returns not subtracted */
+    const vals = invoiceLineValues(i); const lines = i.items || [];
+    for (let k = 0; k < lines.length; k++) { const it = lines[k]; if (!it || !(it.qty > 0)) continue; const v = vals[k]; all += v; if (famIds.has(it.productId)) fam += v; }
+  }
+  return all > 0 ? fam / all : 0;
+}
+// Documented exceptions (name-based overrides, NOT general rules). Each: customer, product, reason, createdAt, reviewAt.
+// Effect: the product's change alert is kept as "استثنای مستند — بررسی" instead of being removed by the CV / real-change gate.
+const EXCEPTIONS = [
+  { customer: 'خشکبار یوکا', product: 'چیتی خمین', reason: 'توقف/کاهش منظم چیتی خمین؛ فاصله‌ی خرید ناپایدار (CV بالا) باعث حذف شده؛ برچسب کاربر: درست', createdAt: '2026-12-06', reviewAt: '2027-01-06' },
+  { customer: 'چلک مارکت', product: 'عدس روس', reason: 'کاهش/توقف عدس روس؛ فاصله‌ی خرید ناپایدار (CV بالا) باعث حذف شده؛ برچسب کاربر: درست', createdAt: '2026-12-06', reviewAt: '2027-01-06' },
+];
+const exceptionFor = (customer, product) => EXCEPTIONS.find(e => e.customer === customer && e.product === product);
+const d2 = s => new Date(s).getTime();
+
+/* v118 (item 7): one family resolver for the Intelligence layer. Delegates to resolveFamilyId
+   (analysisGroupId || productId) and falls back to productId when the shared resolver is absent. */
+function _familyIdOf(ctx, productId) {
+  /* Same rule as resolveFamilyId (analysisGroupId || productId), looked up in the context's own product list
+     first, so a context that carries its own products is never answered from the global data. */
+  var own = (ctx && Array.isArray(ctx.products)) ? ctx.products.find(function (x) { return x && x.id === productId; }) : null;
+  if (own) return (own.analysisGroupId != null && own.analysisGroupId !== '') ? own.analysisGroupId : productId;
+  if (typeof resolveFamilyId === 'function') {
+    try { var r = resolveFamilyId(productId, ctx); if (r != null && r !== '') return r; } catch (eFid) { /* fall back */ }
+  }
+  return productId;
+}
+function family(ctx, productId) {
+  const p = ctx.products.find(x => x.id === productId);
+  if (!(p && p.analysisGroupId)) return new Set([productId]);
+  const fid = _familyIdOf(ctx, productId);
+  return new Set(ctx.products.filter(x => _familyIdOf(ctx, x.id) === fid).map(x => x.id));
+}
+function info(ctx, productId) {
+  const fam = family(ctx, productId);
+  const byDay = new Map();
+  for (const invoice of ctx.invoices) {
+    const day = String(invoice.date || '').slice(0,10); if (!day) continue;
+    const its = (invoice.items || []).filter(it => fam.has(it.productId) && it.qty > 0);
+    if (!its.length) continue;
+    const rec = byDay.get(day) || { date: day, qty: 0, value: 0 };
+    for (const it of its) { rec.qty += it.qty; rec.value += it.qty * (it.price || 0); }
+    byDay.set(day, rec);
+  }
+  const ps = Array.from(byDay.values()).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  const C0 = Object.assign({}, DEFAULTS, ctx.cfg || {});
+  const cyc = !C0.bulkOn ? ps : (() => { const qq = ps.map(p=>p.qty).sort((a,b)=>a-b); const mq = qq.length ? qq[Math.floor(qq.length/2)] : 0;
+    return ps.filter(p => !(mq > 0 && p.qty > C0.bulkMult * mq)); })();
+  const cycDates = cyc.map(p => p.date);
+  const dates = ps.map(p => p.date);
+  const gaps = []; for (let i = 1; i < cycDates.length; i++) gaps.push((d2(cycDates[i]) - d2(cycDates[i-1])) / DAY);
+  const sorted = [...gaps].sort((a,b)=>a-b);
+  const median = sorted.length ? (sorted.length % 2 ? sorted[(sorted.length-1)/2] : (sorted[sorted.length/2-1]+sorted[sorted.length/2])/2) : null;
+  const last = dates[dates.length-1] || null;
+  const sinceLast = last ? (d2(ctx.today) - d2(last)) / DAY : null;
+  const q = ps.map(p=>p.qty).sort((a,b)=>a-b);
+  const medQty = q.length ? q[Math.floor(q.length/2)] : 0;
+  const mean = gaps.length ? gaps.reduce((a,b)=>a+b,0)/gaps.length : 0;
+  const sd = gaps.length ? Math.sqrt(gaps.reduce((a,b)=>a+(b-mean)**2,0)/gaps.length) : 0;
+  const realGaps = []; for (let i = 1; i < dates.length; i++) realGaps.push((d2(dates[i]) - d2(dates[i-1])) / DAY);
+  return { fam, ps, count: ps.length, median, sinceLast, lastGap: realGaps.length ? realGaps[realGaps.length-1] : null, medQty,
+           gaps, cv: mean ? sd/mean : 99 };
+}
+function realChange(pi, ctx, kind) {
+  const W = Math.min(60, Math.max(14, Math.round(2 * (pi.median || 0))));
+  if (!W) return { ok: false, W: 0 };
+  const lowFreq = (pi.median || 0) >= 21;
+  const absMin = kind === 'qty' ? 2 * (pi.medQty || 1) : (lowFreq ? 1 : 2);
+  const inWin = (lo, hi) => pi.ps.filter(p => { const t = d2(p.date); return t > d2(ctx.today) - hi*DAY && t <= d2(ctx.today) - lo*DAY; });
+  const measure = k => { const cur = inWin(k*W, (k+1)*W), prev = inWin((k+1)*W, (k+2)*W);
+    const v = arr => kind === 'qty' ? arr.reduce((s,p)=>s+p.qty,0) : arr.length;
+    const dec = v(prev) - v(cur); return { c: v(cur), pv: v(prev), dec, rel: v(prev) > 0 ? dec / v(prev) : 0 }; };
+  const pass = w => w.dec >= absMin && w.rel >= 0.30;
+  const w0 = measure(0), w1 = measure(1);
+  return { ok: pass(w0), confirmed: pass(w0) && pass(w1), W, absMin, w0, w1 };
+}
+function valueDrop(pi, ctx) {
+  const W = Math.min(60, Math.max(14, Math.round(pi.median || 0)));   // one cycle for value (C8)
+  if (!W) return false;
+  const inWin = (lo, hi) => pi.ps.filter(p => { const t = d2(p.date); return t > d2(ctx.today) - hi*DAY && t <= d2(ctx.today) - lo*DAY; });
+  const cur = inWin(0, W), prv = inWin(W, 2*W);
+  if (!cur.length || !prv.length) return false;
+  const vc = cur.reduce((s,p)=>s+p.value,0), vp = prv.reduce((s,p)=>s+p.value,0);
+  return vp > 0 && cur.length >= prv.length && (1 - vc/vp) >= 0.30;
+}
+function applyPolicy(alerts, ctx, cfg = {}) {
+  const log = [];
+  const C = Object.assign({}, DEFAULTS, cfg); ctx.cfg = C;
+  const st = customerState(ctx, C);
+  if (ctx.customerName === 'متفرقه') return { kept: [], log: ['R0 non-customer'], survivors: new Set() };
+  const validInvoices = ctx.invoices.filter(i => typeof isValidOneOffConversionInvoice !== 'function' || isValidOneOffConversionInvoice(i));
+  if (validInvoices.length < 4) return { kept: [], log: ['R1 history<4'], survivors: new Set() };
+  const names = ctx.products.map(p => p.name).sort((a,b)=>b.length-a.length);
+  const cache = {};
+  const I = name => { if (!cache[name]) cache[name] = info(ctx, ctx.products.find(x=>x.name===name).id); return cache[name]; };
+  const work = alerts.map(a => ({ ...a, _src: a, mentions: new Set(names.filter(n => a.reason.includes(n))), lowFreqMentions: new Set(), advisory: null, gates: [] }));
+
+  for (const a of work) {
+    for (const m of [...a.mentions]) {
+      const pi = I(m); const gates = [];
+      if (pi.count === 0) { a.mentions.delete(m); continue; }
+      if (STOP_CATS.has(a.category)) {                                                    // C5
+        const ok3 = pi.count >= 3;
+        const ok2 = pi.count === 2 && pi.lastGap != null && pi.lastGap >= 14 && pi.sinceLast > 1.5 * pi.lastGap;
+        if (!ok3 && !ok2) { a.mentions.delete(m); log.push(`C5 ${m} purchases=${pi.count} gap=${pi.lastGap?Math.round(pi.lastGap):'-'}d (${a.category})`); continue; }
+        if (!ok3) a.lowFreqMentions.add(m);
+        gates.push(ok3 ? `purchases=${pi.count}` : `2 purchases, gap ${Math.round(pi.lastGap)}d, overdue → بررسی`);
+      } else if (pi.count < 3) { a.mentions.delete(m); log.push(`R3 ${m} family purchases=${pi.count}`); continue; }
+
+      if (pi.sinceLast != null && pi.sinceLast <= 7) { a.mentions.delete(m); log.push(`R4 ${m} recent ${Math.round(pi.sinceLast)}d`); continue; }
+      if (C.shareMin > 0 && !exceptionFor(ctx.customerName, m)) {
+        const sh = shareOf(ctx, pi.fam, C);
+        if (sh < C.shareMin) { a.mentions.delete(m); log.push(`S1 ${m} share ${(sh*100).toFixed(1)}% < ${(C.shareMin*100).toFixed(0)}%`); continue; }
+        gates.push(`share ${(sh*100).toFixed(1)}%`);
+      }
+
+      if (LINE_CATS.has(a.category)) {                                                    // C2
+        if (pi.median == null || !(pi.sinceLast > 1.5 * pi.median)) { a.mentions.delete(m); log.push(`C2 ${m} line-drop not overdue`); continue; }
+        gates.push(`overdue ${Math.round(pi.sinceLast)}d>1.5×${Math.round(pi.median)}d`);
+      }
+      const exc = exceptionFor(ctx.customerName, m);
+      if (exc && CHANGE_CATS.has(a.category)) {                                           // documented exception
+        a.advisory = a.advisory || 'EXCEPTION_CHECK';
+        gates.push(`استثنای مستند (ایجاد ${exc.createdAt}، بازبینی ${exc.reviewAt})`);
+      } else if (CHANGE_CATS.has(a.category)) {                                           // C4 / C4b / C8
+        const isQty = /QUANTITY/.test(a.category), isFreq = /FREQUENCY/.test(a.category);
+        const f = realChange(pi, ctx, 'freq'), q = realChange(pi, ctx, 'qty');
+        const coreOk = a.category.startsWith('COMBINED') || a.category === 'MULTI_SKU_DECLINE' ? (f.ok || q.ok) : (isQty ? q.ok : isFreq ? f.ok : false);
+        if (coreOk) {
+          gates.push(`real-change current window${(f.confirmed||q.confirmed)?' (+confirmed 2nd window)':''} W=${f.W||q.W}d`);
+        } else {
+          const stop = pi.cv <= (cfg.cvMax || 0.5) && pi.gaps.length >= 3 && pi.sinceLast > 1.5 * pi.median;   // C4b
+          if (stop) { a.advisory = a.advisory || 'STOP_CHECK'; gates.push(`STOP-CHECK: ${pi.gaps.length} gaps, CV ${pi.cv.toFixed(2)}, overdue ${Math.round(pi.sinceLast)}d>1.5×${Math.round(pi.median)}d`); }
+          else if (valueDrop(pi, ctx)) { a.advisory = a.advisory || 'VALUE_CHECK'; gates.push('VALUE-CHECK: count stable, value −30%+'); }
+          else { a.mentions.delete(m); log.push(`C4 ${m} no real change (${a.category})`); continue; }
+        }
+      }
+      a.gates.push(`${m}: ${gates.join(', ')}`);
+    }
+  }
+  const owner = {};
+  const ordered = [...work].sort((x,y)=>prio(x.category)-prio(y.category));
+  for (const a of ordered) {
+    if (!PRODUCT_CATS.has(a.category)) continue;
+    for (const m of [...a.mentions]) {
+      if (owner[m]) { a.mentions.delete(m); log.push(`R6 dup ${m} (${a.category} vs ${owner[m]})`); }
+      else owner[m] = a.category;
+    }
+  }
+  const kept = []; let volume = false; let pauseShown = false;
+  for (const a of ordered) {
+    if (PRODUCT_CATS.has(a.category)) {
+      if (!a.mentions.size) continue;
+      const lowFreqProducts = [...a.mentions].filter(m => a.lowFreqMentions.has(m));
+      const fullProducts = [...a.mentions].filter(m => !a.lowFreqMentions.has(m));
+      const category = DELAY_CATS.has(a.category) ? 'DELAY_CHECK' : (a.advisory || a.category);
+      if (fullProducts.length) kept.push({ category, products: fullProducts, reason: a.reason, gates: a.gates, _src: a._src });
+      if (lowFreqProducts.length) kept.push({ category: 'LOW_FREQ_CHECK', products: lowFreqProducts, reason: a.reason, gates: a.gates, _src: a._src });
+    } else if (VOLUME_CATS.has(a.category) || VISIT_CATS.has(a.category)) {
+      if (st.paused || st.returned) {
+        if (!pauseShown) { pauseShown = true; kept.push({ category: 'PAUSE_CHECK', products: [], reason: a.reason, gates: [st.paused ? 'paused' : 'returned from pause'], _src: a._src }); }
+        log.push(`P1 ${a.category} replaced by PAUSE_CHECK`); continue;
+      }
+      if (VISIT_CATS.has(a.category)) { kept.push({ category: a.category, products: [], reason: a.reason, gates: [], _src: a._src }); continue; }
+      if (volume) { log.push(`R7 extra volume ${a.category}`); continue; }
+      volume = true; kept.push({ category: 'ACCOUNT_VOLUME', products: [], reason: a.reason, gates: ['account-level volume (no relative rule in v1.2)'], _src: a._src });
+    } else kept.push({ category: a.category, products: [], reason: a.reason, gates: [], _src: a._src });
+  }
+  const survivors = new Set();
+  for (const a of work) {
+    if (PRODUCT_CATS.has(a.category)) { if (a.mentions.size) survivors.add(a._src); }
+  }
+  // volume & other account-level alerts: survive when they produced an entry in `kept`
+  for (const k of kept) if (k._src) survivors.add(k._src);
+  return { kept, log, CHANGELOG, EXCEPTIONS, survivors };
+}
+
+
+  // Remove the product names the policy pruned out of a reason text (keeps the sentence structure).
+  function rewriteReason(reason, removed) {
+    let out = reason;
+    for (const n of removed) {
+      out = out.split('، ' + n).join('').split(n + '، ').join('').split(n).join('');
+    }
+    return out;
+  }
+  function apply(cid, signals, watches, env) {
+    const isBehavioral = s => s && (s.status == null || s.status === 'active') &&
+      (s.type === 'risk' || s.type === 'opportunity') &&
+      s.category !== 'CHECK_BOUNCED' && s.category !== 'PAYMENT_OVERDUE';
+    const sigCands = (signals || []).filter(isBehavioral);
+    const protectedSignals = (signals || []).filter(s => !isBehavioral(s));
+    const watchCands = watches || [];
+    const all = [...sigCands.map(s => ({ category: s.category, reason: s.reason || '', _kind: 'signal', _obj: s })),
+                 ...watchCands.map(w => ({ category: w.category, reason: w.reason || '', _kind: 'watch', _obj: w }))];
+    const ctx = { products: env.products || [], invoices: (env.invoices || []).filter(i => typeof isValidOneOffConversionInvoice !== 'function' || isValidOneOffConversionInvoice(i)), today: env.today, customerName: env.customerName, cfg: env.cfg || {} };
+    const r = applyPolicy(all, ctx, env.cfg || {});
+    // Map each approved object -> the object the app should show (same object if nothing was pruned,
+    // else a copy whose reason names only the products that survived the policy).
+    const keepSignal = new Map(), keepWatch = new Map();
+    for (const s of protectedSignals) keepSignal.set(s, s);
+    const names = (ctx.products || []).map(p => p.name);
+    const grouped = new Map();
+    const ADV = { PAUSE_CHECK: 'مکث یا برگشت از مکث — بررسی کنید', DELAY_CHECK: 'تأخیر خرید — بررسی کنید', LOW_FREQ_CHECK: 'کالای کم‌تکرار — بررسی کنید', VALUE_CHECK: 'کاهش ارزش خرید — بررسی کنید', STOP_CHECK: 'توقف احتمالی — بررسی کنید', EXCEPTION_CHECK: 'استثنای مستند — بررسی کنید', ACCOUNT_VOLUME: 'بررسی حجم خرید حساب' };
+    for (const k of r.kept) {
+      const item = k._src; if (!item) continue;
+      const orig = item._obj;
+      const mapTo = item._kind === 'signal' ? keepSignal : keepWatch;
+      let g = grouped.get(orig);
+      if (!g) { g = { mapTo, names: new Set(), lowFreq: new Set(), advisories: [] }; grouped.set(orig, g); }
+      for (const n of (k.products || [])) g.names.add(n);
+      if (k.category === 'LOW_FREQ_CHECK') {
+        for (const n of (k.products || [])) g.lowFreq.add(n);
+        g.advisories.push({ code: k.category, text: ADV[k.category], products: (k.products || []).slice(), reason: (k.products || []).map(n => n + ' کالای کم‌تکرار است؛ فقط دو روز خرید متمایز ثبت شده و فاصله خرید حداقل ۱۴ روز است؛ با توجه به عقب‌افتادگی بیش از ۱٫۵ برابر فاصله قبلی، وضعیت را بررسی کنید.').join(' ') , gates: k.gates || [] });
+      } else if (ADV[k.category]) {
+        g.advisories.push({ code: k.category, text: ADV[k.category], products: (k.products || []).slice(), gates: k.gates || [] });
+      }
+    }
+    for (const [orig, g] of grouped.entries()) {
+      const origNames = names.filter(n => (orig.reason || '').includes(n));
+      const survivingNames = [...g.names];
+      const removed = origNames.filter(n => !g.names.has(n));
+      let repl = orig;
+      if (removed.length) repl = Object.assign({}, repl, { reason: rewriteReason(orig.reason || '', removed), _policyPruned: removed });
+      if (g.lowFreq.size) {
+        const lowNames = [...g.lowFreq];
+        const fullNames = survivingNames.filter(n => !g.lowFreq.has(n));
+        const lowReason = lowNames.map(n => n + ' کالای کم‌تکرار است؛ فقط دو روز خرید متمایز ثبت شده و فاصله خرید حداقل ۱۴ روز است؛ با توجه به عقب‌افتادگی بیش از ۱٫۵ برابر فاصله قبلی، وضعیت را بررسی کنید.').join(' ');
+        if (!fullNames.length) repl = Object.assign({}, repl, { reason: lowReason });
+        else repl = Object.assign({}, repl, { reason: rewriteReason(repl.reason || '', lowNames) });
+      }
+      if (g.advisories.length) {
+        const items = g.advisories;
+        const first = items[0];
+        repl = Object.assign({}, repl, { displayAdvisory: { code: first.code, text: first.text, products: first.products, reason: first.reason || null, gates: first.gates, items: items } });
+      }
+      g.mapTo.set(orig, repl);
+    }
+    return { keepSignal, keepWatch, log: r.log };
+  }
+
+  var _integratedAlertPolicy = { apply: apply, EXCEPTIONS: EXCEPTIONS, CHANGELOG: CHANGELOG };
+
   function extractCustomerSignals(cid, ctx, skipMemo) {
     if (ctx && typeof ctx.memo === 'function' && !skipMemo) {
       return ctx.memo('customerSignals', cid, function () {
         return extractCustomerSignals(cid, ctx, true);
       });
     }
-    const out = [];
+    let out = [];
     if (!cid) return out;
     if (typeof customerBehavior !== 'function') return out;
 
@@ -618,20 +956,35 @@
     // → extractSkuSignals → merge → F4 deduplication → return
     // SKU signals must NOT pass through the reclassification patch above.
     // ------------------------------------------------------------------
-    var skuSignals = [];
+    _lastDedupeAudit = null;
+  var skuSignals = [];
     if (typeof extractSkuSignals === 'function') {
       try {
         skuSignals = extractSkuSignals(cid, ctx) || [];
       } catch (eSku) {
+        _logIntelError('sku.extract', cid, eSku);
         skuSignals = [];
       }
     }
     if (skuSignals.length) {
-      // v117: SKU signals need their persistence status BEFORE dedupe (only an ACTIVE witness may cover an
-      // account signal). Family identity first (it is part of the occurrence key), then persistence once.
+      // v118 (item 2): only an ACTIVE LINE_DROP witness may cover an account signal. Family identity first
+      // (it is part of the occurrence key). Witness candidates get the status they WILL have after
+      // persistence from a read-only peek (no occurrence is written here). The temporary status is removed
+      // right after dedupe; the final persist below sets the real status for signals that survive the gate,
+      // so a signal the gate removes leaves no occurrence behind.
       _assignFamilyIds(skuSignals, ctx);
-      _persistSignals(skuSignals, ctx);
+      var _witnessCandidates = skuSignals.filter(function (ss) {
+        return ss && ss.category === 'LINE_DROP' && ss.productId != null && ss.productId !== '' &&
+               ss.productId !== 'multi' && ss.evidence && ss.evidence.currentBasketPresence === 0;
+      });
+      for (var wpi = 0; wpi < _witnessCandidates.length; wpi++) {
+        var _peek = (typeof peekPersistenceStatus === 'function') ? peekPersistenceStatus(_witnessCandidates[wpi], ctx) : null;
+        if (_peek != null) _witnessCandidates[wpi].status = _peek;
+      }
       _dedupeSkuAgainstAccountSignals(out, skuSignals, ctx);
+      for (var wci = 0; wci < _witnessCandidates.length; wci++) {
+        delete _witnessCandidates[wci].status;
+      }
       for (var si = 0; si < skuSignals.length; si++) {
         if (skuSignals[si]) {
           // P-01: guarantee sourceLevel on SKU-origin signals (sku_intelligence
@@ -652,12 +1005,48 @@
     // ------------------------------------------------------------------
     _assignFamilyIds(out, ctx);
 
+    // One final decision source for every direct consumer. Finance is protected inside the gate.
+    /* v118 (step 6, item c): the gate runs after dedupe (order unchanged). If the gate removes a witness that
+       dedupe relied on, the account signal dedupe removed (or changed) is restored and the gate runs once more on
+       the restored list. Restoration never bypasses the gate. */
+    var _gateRun = function (list) {
+      var _envInvoices = _purchaseInvoicesOf(cid, ctx);
+      var _customer = (typeof data !== 'undefined' && data && Array.isArray(data.customers))
+        ? data.customers.find(function (c) { return c && c.id === cid; }) : null;
+      return _integratedAlertPolicy.apply(cid, list, [], {
+        products: (typeof data !== 'undefined' && data && Array.isArray(data.products)) ? data.products : [],
+        invoices: (_envInvoices || []).slice(),
+        today: _sigToday(ctx), customerName: _customer ? _customer.name : ''
+      });
+    };
+    var _audit = _lastDedupeAudit;
+    _lastDedupeAudit = null;
+    try {
+      var _decision = _gateRun(out);
+      out = out.filter(function (sig) { return _decision.keepSignal.has(sig); }).map(function (sig) { return _decision.keepSignal.get(sig); });
+      var _restore = _audit ? _dedupeRestoreTargets(_audit, function (w) { return _decision.keepSignal.has(w); }) : [];
+      if (_restore.length) {
+        var _restoredRefs = new Set();
+        _restore.forEach(function (e) { if (e.ref && e.snap) _restoreSig(e.ref, e.snap); _restoredRefs.add(e.ref); });
+        var _present = new Set(out);
+        var _back = _audit.pre.map(function (e) { return e.ref; }).filter(function (r) { return r && _restoredRefs.has(r) && !_present.has(r); });
+        out = _back.concat(out);
+        var _decision2 = _gateRun(out);
+        out = out.filter(function (sig) { return _decision2.keepSignal.has(sig); }).map(function (sig) { return _decision2.keepSignal.get(sig); });
+        _logIntelError('dedupe.restore', cid, { message: 'restored ' + _restore.length + ' account signal(s) after the gate removed their witness' });
+      }
+    } catch (eDecision) {
+      /* fail-open: never break signal extraction; the failure is logged and marked on the output */
+      _logIntelError('policy.customerSignals', cid, eDecision);
+      _markPolicyError(out, cid, eDecision);
+    }
+
     // ------------------------------------------------------------------
     // P-02 Persistence: record occurrence + set status pending|active.
     // Does not remove signals. Risk only scores status === 'active'.
     // ------------------------------------------------------------------
-    // SKU signals were already persisted above (once); only the remaining ones are handled here.
-    _persistSignals(out.filter(function (x) { return x && x.status == null; }), ctx);
+    // All surviving account and SKU signals are persisted once, after the integrated decision gate.
+    _persistSignals(out.filter(function (x) { return x && x.status == null; }), ctx, cid);
 
     // ------------------------------------------------------------------
     // P-03 Seller Feedback: attach evidence + riskModifier when present.
@@ -665,14 +1054,15 @@
     // ------------------------------------------------------------------
     if (typeof applyFeedbackToSignals === 'function') {
       try {
-        applyFeedbackToSignals(out);
+        applyFeedbackToSignals(out, ctx);
       } catch (eFb) {
         // Fail-open: feedback errors must not break signal extraction.
+        _logIntelError('feedback.apply', cid, eFb);
       }
     } else if (typeof applyFeedbackToSignal === 'function') {
       try {
         for (var fi = 0; fi < out.length; fi++) applyFeedbackToSignal(out[fi]);
-      } catch (eFb2) { /* fail-open */ }
+      } catch (eFb2) { _logIntelError('feedback.applySingle', cid, eFb2); }
     }
 
     // ------------------------------------------------------------------
@@ -684,7 +1074,7 @@
         for (var sei = 0; sei < out.length; sei++) {
           if (out[sei]) adjustSignalForSeasonality(out[sei], ctx);
         }
-      } catch (eSea) { /* fail-open */ }
+      } catch (eSea) { _logIntelError('seasonality.adjust', cid, eSea); }
     }
 
     return out;
@@ -696,11 +1086,11 @@
       var fs = list[fmi];
       if (!fs || fs.familyId != null) continue;
       if (fs.productId == null || fs.productId === '' || fs.productId === 'multi') continue;
-      try { fs.familyId = resolveFamilyId(fs.productId, ctx); } catch (eFam) { /* fail-open */ }
+      try { fs.familyId = resolveFamilyId(fs.productId, ctx); } catch (eFam) { _logIntelError('family.assign', fs.customerId, eFam); }
     }
   }
 
-  function _persistSignals(list, ctx) {
+  function _persistSignals(list, ctx, cid) {
     if (!list || !list.length || typeof applyPersistence !== 'function') return;
     try {
       // v117: when the context reference date is not the system day, the occurrence is dated by it
@@ -712,6 +1102,7 @@
       applyPersistence(list, ctx);
     } catch (ePersist) {
       // Fail-open: persistence errors must not break signal extraction.
+      _logIntelError('persistence.apply', cid, ePersist);
     }
   }
 
@@ -725,26 +1116,106 @@
      consumer is deliberately not loosened with Number()). SKU_DELAY, pending signals, a shared Family
      without the same SKU, or partial coverage of a multi-product finding never remove the account signal.
      Mutates accountSignals in place; never touches the SKU signals. */
+  /* v118 (step 6): one predicate for "exact active zero-presence witness". */
+  function _isZeroPresenceWitness(ss) {
+    if (!ss || ss.category !== 'LINE_DROP' || ss.status !== 'active') return false;   // v118: explicit ACTIVE only
+    if (ss.productId == null || ss.productId === '' || ss.productId === 'multi') return false;
+    return !!(ss.evidence && ss.evidence.currentBasketPresence === 0);
+  }
   function _skuZeroPresenceWitnesses(skuSignals) {
     var covered = Object.create(null);
     for (var i = 0; i < skuSignals.length; i++) {
-      var ss = skuSignals[i];
-      if (!ss || ss.category !== 'LINE_DROP' || ss.status !== 'active') continue;
-      if (ss.productId == null || ss.productId === '' || ss.productId === 'multi') continue;
-      if (!ss.evidence || ss.evidence.currentBasketPresence !== 0) continue;
-      covered[ss.productId] = true;
+      if (_isZeroPresenceWitness(skuSignals[i])) covered[skuSignals[i].productId] = true;
     }
     return covered;
   }
+  /* v118 (step 6): pid -> the witness object that covers it (same predicate). */
+  function _witnessObjectsByPid(skuSignals) {
+    var byPid = Object.create(null);
+    for (var i = 0; i < skuSignals.length; i++) {
+      var ss = skuSignals[i];
+      if (_isZeroPresenceWitness(ss) && !byPid[ss.productId]) byPid[ss.productId] = ss;
+    }
+    return byPid;
+  }
 
+  /* v118 (step 6, item c): snapshot of the mutable account-signal fields, to restore them if the gate removes
+     the witness that justified the removal. */
+  function _snapSig(s) {
+    return { value: s.value, severity: s.severity, reason: s.reason, type: s.type, evidence: s.evidence ? JSON.parse(JSON.stringify(s.evidence)) : s.evidence };
+  }
+  function _restoreSig(s, snap) {
+    s.value = snap.value; s.severity = snap.severity; s.reason = snap.reason; s.type = snap.type;
+    s.evidence = snap.evidence ? JSON.parse(JSON.stringify(snap.evidence)) : snap.evidence;
+  }
+  /* Which account signals must come back: those whose dedupe relied on at least one witness that the gate
+     no longer keeps (witnessKept(w) === false), or on a witness that is missing. Pure. */
+  function _dedupeRestoreTargets(audit, witnessKept) {
+    var targets = [];
+    if (!audit || !audit.pre) return targets;
+    for (var i = 0; i < audit.pre.length; i++) {
+      var entry = audit.pre[i];
+      var pids = audit.pidsByRef.get(entry.ref);
+      if (!pids || !pids.length) continue;
+      var lost = pids.some(function (pid) {
+        var w = audit.witnessByPid[pid];
+        return !w || !witnessKept(w);
+      });
+      if (lost) targets.push(entry);
+    }
+    return targets;
+  }
+  var _lastDedupeAudit = null;
+
+  /* ==========================================================================================
+     v118 step 7 (item 12) — DEDUPE OWNERSHIP MAP. Comment only; no behaviour is defined here.
+
+     Stage 0 — grouping SKU            owner: sku_intelligence.js (resolveFamilyId ~L221, _aggregatePairMap ~L251)
+       input : invoice lines by productId
+       output: one family id per product (analysisGroupId || productId); one SKU_* / LINE_DROP / COMBINED
+               signal per family. Nothing in this file regroups.
+
+     Stage 1 — multi-SKU               owner: sku_intelligence.js (MULTI_SKU_DECLINE, productId 'multi', ~L1237)
+       input : per-customer decline across products
+       output: one signal with productId 'multi'. 'multi' is never a family and never a witness:
+               _isZeroPresenceWitness (signals.js) and the family assignment both skip it.
+
+     Stage 2 — Account/SKU dedupe      owner: _dedupeSkuAgainstAccountSignals (this file)
+       input : account signals (BASKET_SHRINK, KEY_PRODUCT_LOST) and the SKU witnesses
+               (LINE_DROP, status 'active', currentBasketPresence 0, real productId)
+       output: an account signal is removed (fully covered) or its evidence is reduced (partial KPL).
+               Step 6 records an audit (pre-dedupe snapshot + witnesses used) for stage 3.
+
+     Stage 3 — policy owner            owner: applyPolicy (R6 owner map) through the gate in extractCustomerSignals
+       input : the list after stage 2 (witnesses included)
+       output: keep / remove decision (keepSignal). If the gate removed a witness that stage 2 relied on,
+               the account signal is restored from its snapshot and the gate runs once more.
+
+     Stage 4 — Watch supersession      owner: extractWatchObservations (WATCH_SUPERSESSION_MAP ~L1516–1530)
+       input : Watch observations and the Confirmed signals (override or extractCustomerSignals)
+       output: a Watch observation is removed when a Confirmed signal of a superseding category exists for
+               the same family (resolveFamilyId). Watch never changes Confirmed output.
+
+     Ownership rule: each stage removes or reduces only what it owns. Stage 3 restores only what stage 2
+     removed. Stage 4 only touches Watch output. ========================================================= */
   function _dedupeSkuAgainstAccountSignals(accountSignals, skuSignals, ctx) {
     if (!accountSignals || !skuSignals || !skuSignals.length) return;
     var covered = _skuZeroPresenceWitnesses(skuSignals);
-    var isCovered = function (pid) { return pid != null && pid !== '' && covered[pid] === true; };
+    /* v118 (step 6): audit of what dedupe relied on, read by extractCustomerSignals after the gate */
+    var pre = accountSignals.map(function (s) { return { ref: s, snap: s ? _snapSig(s) : null }; });
+    var pidsByRef = new Map();
+    var curRef = null;
+    var isCovered = function (pid) {
+      var ok = pid != null && pid !== '' && covered[pid] === true;
+      if (ok && curRef) { var arr = pidsByRef.get(curRef) || []; arr.push(pid); pidsByRef.set(curRef, arr); }
+      return ok;
+    };
+    _lastDedupeAudit = { pre: pre, pidsByRef: pidsByRef, witnessByPid: _witnessObjectsByPid(skuSignals) };
 
     for (var j = accountSignals.length - 1; j >= 0; j--) {
       var s = accountSignals[j];
       if (!s) continue;
+      curRef = s;
 
       if (s.category === 'BASKET_SHRINK') {
         var affected = (s.evidence && Array.isArray(s.evidence.affectedProducts)) ? s.evidence.affectedProducts : null;
@@ -808,6 +1279,20 @@
 
   global.extractCustomerSignals = extractCustomerSignals;
   global._intelligenceDedupeSkuAgainstAccount = _dedupeSkuAgainstAccountSignals;   // test seam
+  global._behindPatternWatchForTest = _behindPatternWatch;     // v118 test seam (item 3)
+  global._integratedAlertPolicyForTest = _integratedAlertPolicy; // v118 test seam (item 1)
+  global._logIntelErrorForTest = _logIntelError;               // v118 test seam (item 1)
+  global._familyForTest = family;
+  global._dedupeRestoreTargetsForTest = _dedupeRestoreTargets;   // v118 step 6 test seam
+  global._lastDedupeAuditForTest = function () { return _lastDedupeAudit; };
+  global._witnessObjectsByPidForTest = _witnessObjectsByPid;
+  global._restoreSigForTest = _restoreSig;
+  global._basketShrinkWatchForTest = _basketShrinkWatch;
+  global._keyProductLostWatchForTest = _keyProductLostWatch;   // v118 step 6 test seam (item 1 exception)                               // v118 test seam (item 7)
+  global._purchaseInvoicesOfForTest = _purchaseInvoicesOf;      // v118 step 5 test seam
+  global._watchRawInvoiceSplitForTest = _watchRawInvoiceSplit;  // v118 step 5 test seam
+  global._nowISOForTest = _nowISO;                              // v118 step 5 test seam (labels)
+  global._markPolicyErrorForTest = _markPolicyError;           // v118 test seam (item 1)
 
   /* ============================================================
      WATCH / EARLY WARNING LAYER (frozen spec — implementation only)
@@ -852,11 +1337,10 @@
 
   function _watchRawInvoiceSplit(cid, ctx) {
     if (typeof customerInvoices !== 'function') return null;
-    var invs = customerInvoices(cid, ctx).slice().sort(function (a, b) {
-      return String(a.date || '').localeCompare(String(b.date || ''));
-    });
+    var invs = _purchaseInvoicesOf(cid, ctx);
     var count = invs.length;
-    if (count < 2) return null; // minimum invoiceCount = 2 (spec 6C)
+    var dayCount = _distinctPurchaseDays(invs);
+    if (dayCount < 2) return null; // v118: minimum two distinct purchase days (spec 6C)
     var mid = Math.floor(count / 2);
     var early = invs.slice(0, mid);
     var late = invs.slice(mid);
@@ -878,9 +1362,9 @@
     // v117: gross / return / net + ambiguity per product, same allocation rules as customerBehavior
     var detail = null;
     if (typeof _behaviorProductSplit === 'function' && typeof _behaviorReturnPayments === 'function') {
-      try { detail = _behaviorProductSplit(invs, _behaviorReturnPayments(cid, ctx), mid, ctx); } catch (eDet) { detail = null; }
+      try { detail = _behaviorProductSplit(invs, _behaviorReturnPayments(cid, ctx), mid, ctx); } catch (eDet) { _logIntelError('watch.productSplit', cid, eDet); detail = null; }
     }
-    return { invoiceCount: count, early: qtyMap(early), late: qtyMap(late), detail: detail };
+    return { invoiceCount: count, purchaseDayCount: dayCount, early: qtyMap(early), late: qtyMap(late), detail: detail };
   }
 
   function _watchDetailFields(split, pid) {
@@ -935,8 +1419,13 @@
 
   /* B) BEHIND_PATTERN_WATCH — daysSinceLast / avgIntervalDays (spec 6B). */
   function _behindPatternWatch(cid, b, out) {
-    if (!(b.avgIntervalDays > 0) || b.daysSinceLast == null) return;
-    var ratio = b.daysSinceLast / b.avgIntervalDays;
+    /* v118 (item 3): denominator = distinct purchase-day average (same field family as the Confirmed
+       BEHIND_PATTERN rule). Fallback to the legacy same-day average only when the distinct field is absent. */
+    var avgDays = (typeof b.avgDistinctIntervalDays === 'number' && b.avgDistinctIntervalDays > 0)
+      ? b.avgDistinctIntervalDays
+      : b.avgIntervalDays;
+    if (!(avgDays > 0) || b.daysSinceLast == null) return;
+    var ratio = b.daysSinceLast / avgDays;
     if (!(ratio >= 0.80)) return;
     var level = ratio >= 0.95 ? 'high' : (ratio >= 0.90 ? 'medium' : 'low');
     out.push(_mkWatch(cid, 'BEHIND_PATTERN_WATCH', {
@@ -944,7 +1433,7 @@
       reason: 'مشتری در حال نزدیک‌شدن به عقب‌افتادن از الگوی معمول خرید است',
       deviationStrength: Math.min(1, ratio),
       source: 'account',
-      evidence: { daysSinceLast: b.daysSinceLast, averageIntervalDays: b.avgIntervalDays, ratio: ratio, comparison: 'فاصله فعلی از خرید در برابر فاصله معمول خرید' }
+      evidence: { daysSinceLast: b.daysSinceLast, averageIntervalDays: avgDays, ratio: ratio, comparison: 'فاصله فعلی از خرید در برابر فاصله معمول خرید' }
     }));
   }
 
@@ -1101,7 +1590,7 @@
      computed extractCustomerSignals(cid) this render cycle (e.g.
      customer.js, which must call both per spec §15) pass it in to
      avoid a redundant recomputation. When omitted, computed internally. */
-  function extractWatchObservations(cid, confirmedSignalsOverride, ctx, skipMemo) {
+  function _extractWatchObservationsRaw(cid, confirmedSignalsOverride, ctx, skipMemo) {
     if (ctx && typeof ctx.memo === 'function' && !skipMemo) {
       // The optional confirmedSignalsOverride is part of the function input.
       // Keep override and self-computed results in separate memo slots so a
@@ -1139,7 +1628,7 @@
         for (var i = 0; i < skuW.length; i++) {
           if (skuW[i]) out.push(skuW[i]);
         }
-      } catch (eSkuW) { /* fail-open: Watch errors must never break the page */ }
+      } catch (eSkuW) { /* fail-open: Watch errors must never break the page */ _logIntelError('watch.skuObservations', cid, eSkuW); }
     }
 
     var confirmed;
@@ -1148,7 +1637,7 @@
     } else {
       confirmed = [];
       if (typeof extractCustomerSignals === 'function') {
-        try { confirmed = extractCustomerSignals(cid, ctx) || []; } catch (eConf) { confirmed = []; }
+        try { confirmed = extractCustomerSignals(cid, ctx) || []; } catch (eConf) { _logIntelError('watch.confirmedForSupersession', cid, eConf); confirmed = []; }
       }
     }
 
@@ -1159,7 +1648,29 @@
     return visible;
   }
 
+  // Watch observations share the SAME customer-level decision with confirmed signals.
+  // R7 (one account-volume advisory) and P1 (pause/return advisory) are global
+  // across both sources; evaluating watches alone can emit a second volume alert.
+  function extractWatchObservations(cid, confirmedSignalsOverride, ctx, skipMemo) {
+    var raw = _extractWatchObservationsRaw(cid, confirmedSignalsOverride, ctx, skipMemo) || [];
+    try {
+      // Match the legacy combined-policy contract: confirmed signals are ordered
+      // before Watch candidates, so R7/P1 resolve once for the whole customer.
+      var confirmed = (typeof extractCustomerSignals === 'function')
+        ? (extractCustomerSignals(cid, ctx) || [])
+        : []; // always include Confirmed for customer-wide R7/P1, even when raw generation passes []
+      var invs = _purchaseInvoicesOf(cid, ctx);
+      var cust = (typeof data !== 'undefined' && data && Array.isArray(data.customers)) ? data.customers.find(function(c){return c && c.id === cid;}) : null;
+      var decision = _integratedAlertPolicy.apply(cid, confirmed, raw, {
+        products: (typeof data !== 'undefined' && data && Array.isArray(data.products)) ? data.products : [],
+        invoices: (invs || []).slice(),
+        today: _sigToday(ctx), customerName: cust ? cust.name : ''
+      });
+      return raw.filter(function(w){return decision.keepWatch.has(w);}).map(function(w){return decision.keepWatch.get(w);});
+    } catch (eDecision) { _logIntelError('policy.watchObservations', cid, eDecision); return raw; }
+  }
   global.extractWatchObservations = extractWatchObservations;
+  global._extractWatchObservationsRaw = _extractWatchObservationsRaw;
   global.WATCH_SUPERSESSION_MAP = WATCH_SUPERSESSION_MAP;
 
 })(typeof window !== 'undefined' ? window : this);

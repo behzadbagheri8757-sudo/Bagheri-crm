@@ -70,7 +70,7 @@
 
   function _today() {
     if (typeof todayISO === 'function') return todayISO();
-    return new Date().toISOString().slice(0, 10);
+    return localDayOf(new Date());
   }
 
   function _daysAgo(iso, ctx) {
@@ -280,16 +280,18 @@
       return pr;
     }
 
-    var invoices = Array.isArray(data.invoices) ? data.invoices : [];
+    /* v118 (step 8, item 4): only the shared purchase list, read through the context (never the global data) */
+    var invoices = purchaseInvoicesFor(customerId, ctx);
     var custInvIds = Object.create(null);
     for (var i = 0; i < invoices.length; i++) {
       var inv = invoices[i];
-      if (!inv || inv.customerId !== customerId) continue;
+      if (!inv) continue;
       if (inv.id) custInvIds[inv.id] = true;
       var items = inv.items || [];
       // Merge duplicate lines within the same invoice at FAMILY level:
       // one purchase event per invoice per Family (no frequency inflation).
       var byFam = Object.create(null);
+      var _vals = invoiceLineValues(inv);   /* v118 (item 5): line values after line + invoice discount */
       for (var j = 0; j < items.length; j++) {
         var it = items[j];
         if (!it || !it.productId) continue; // V1 productId-only
@@ -308,7 +310,7 @@
           }
         }
         byFam[fidI].qty += it.qty;
-        byFam[fidI].revenue += (it.qty * (it.price || 0)) - (it.discount || 0);
+        byFam[fidI].revenue += _vals[j];
         byFam[fidI].members[it.productId] = (byFam[fidI].members[it.productId] || 0) + it.qty;
       }
       var fids = Object.keys(byFam).filter(function (kk) { return kk.indexOf('__') !== 0; });
@@ -425,6 +427,12 @@
     var qtyStab = (typicalQuantity > 0 && qtyMad != null) ? (1 - _clamp01(qtyMad / typicalQuantity)) : 0.5;
     var patternStability = (intervalStab + qtyStab) / 2;
 
+    /* v118 (step 8): distinct purchase days in the window (same-day invoices count once) */
+    var daySeen = Object.create(null), distinctDays = 0;
+    for (var di = 0; di < events.length; di++) {
+      var dayKey = String(events[di].date || '').slice(0, 10);
+      if (dayKey && !daySeen[dayKey]) { daySeen[dayKey] = true; distinctDays++; }
+    }
     var firstDate = events.length ? events[0].date : null;
     var lastDate = events.length ? events[events.length - 1].date : null;
     var spanDays = (firstDate && lastDate) ? _dateDiffDays(lastDate, firstDate) : null;
@@ -432,6 +440,7 @@
 
     return {
       purchaseCount: count,
+      distinctDays: distinctDays,
       intervals: intervals,
       typicalCycle: typicalCycle,
       typicalQuantity: typicalQuantity,
@@ -545,7 +554,7 @@
     var basketShare = 0;
     if (totalInvoices > 0) {
       var present = 0;
-       var invs = (typeof customerInvoices === 'function') ? customerInvoices(customerId, ctx) : [];
+       var invs = purchaseInvoicesFor(customerId, ctx);   /* v118 (step 8, item 4) */
       for (var j = 0; j < invs.length; j++) {
         var items = invs[j].items || [];
         for (var k = 0; k < items.length; k++) {
@@ -754,10 +763,8 @@
   function _lateFamilyMembers(customerId, ctx, famOf) {
     var out = Object.create(null);
     if (typeof customerInvoices !== 'function') return out;
-    var invs = customerInvoices(customerId, ctx).slice().sort(function (a, b) {
-      return String(a.date || '').localeCompare(String(b.date || ''))
-        || String(a.number || '').localeCompare(String(b.number || ''));
-    });
+    /* v118 (step 5): same shared list as the Account and Watch splits */
+    var invs = purchaseInvoicesFor(customerId, ctx);
     var late = invs.slice(Math.floor(invs.length / 2));
     for (var i = 0; i < late.length; i++) {
       var items = late[i].items || [];
@@ -904,7 +911,10 @@
 
     // Timing deviation
     if (
-      historical.purchaseCount >= SKU_PARAMS.minimumPurchaseCountForTiming &&
+      /* v118 (step 8, item 1): gate on distinct purchase days and >= 2 positive intervals, not invoices.
+         Three invoices on one day are one purchase day. */
+      (historical.distinctDays || 0) >= SKU_PARAMS.minimumPurchaseCountForTiming &&
+      (historical.intervals || []).length >= 2 &&
       historical.typicalCycle != null &&
       historical.typicalCycle > 0 &&
       current.currentGap != null &&
@@ -1526,4 +1536,6 @@
   global._extractSkuRawMetrics = _extractSkuRawMetrics;
   global.extractSkuWatchObservations = extractSkuWatchObservations;
 
+  global._aggregatePairMapForTest = _aggregatePairMap;   // v118 step 8 test seam
+  global._computeBaselineForTest = _computeBaseline;     // v118 step 8 test seam
 })(typeof window !== 'undefined' ? window : this);
