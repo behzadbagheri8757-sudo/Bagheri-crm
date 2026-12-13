@@ -22,8 +22,8 @@
     return c ? (c.name || '—') : '—';
   }
   function afterChange() { if (typeof render === 'function') render(); }
-  function isOneOff(cid) { return isOneOffCustomer((data.customers || []).find(function (x) { return x && x.id === cid; })); }
-  /** One-off customers («متفرقه»): the promise note carries WHO promised, so lists show it. */
+  function isOneOff(cid) { var c=(data.customers || []).find(function (x) { return x && x.id === cid; }); return typeof isAggregateOneOffCustomer === 'function' ? isAggregateOneOffCustomer(c) : isOneOffCustomer(c); }
+  /** Public aggregate account («متفرقه»): the promise note carries WHO promised, so lists show it. */
   function whoHint(p) { return (p.note && isOneOff(p.customerId)) ? ' · ' + esc(p.note) : ''; }
 
   /* ---------- customer page ---------- */
@@ -33,7 +33,7 @@
       '<span class="pp-add-plus" aria-hidden="true">+</span><span>وعدهٔ پرداخت</span></button>';
   }
 
-  /** One-off customer: several pending promises (one per person) listed in one card. */
+  /** Public aggregate account: several pending promises (one per person) listed in one card. */
   function oneOffCardHtml(cid) {
     var list = PP.pendingFor(cid);
     var rows = list.map(function (p) {

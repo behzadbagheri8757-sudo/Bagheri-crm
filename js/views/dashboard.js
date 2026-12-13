@@ -19,62 +19,141 @@
 
   function money(v) { return toman(Math.round(Number(v) || 0)) + ' ت'; }
 
+  var dashboardCustomerVisibilityCache = Object.create(null);
+  function dashboardVisibleCustomerById(cid){
+    if(!cid) return true;
+    if(Object.prototype.hasOwnProperty.call(dashboardCustomerVisibilityCache,cid)) return dashboardCustomerVisibilityCache[cid];
+    var customer=(data.customers||[]).find(function(c){return c && c.id===cid;});
+    var visible=!customer || typeof oneOffDashboardVisible!=='function' || oneOffDashboardVisible(customer,data);
+    dashboardCustomerVisibilityCache[cid]=visible;
+    return visible;
+  }
 
 
-  /* Quick Actions: opens a tiny customer picker, then delegates to the existing
-     global add-* functions (openAddInvoice/openAddTransaction/openAddVisit).
-     No new business logic — same pattern as invoices.js's openNewInvoicePicker. */
+  /* Quick Actions delegate directly to the add-* forms. Customer selection now
+     lives inside each form, so this layer must not open a separate picker. */
   function quickActionPickCustomer(title, fn) {
-    if (!data.customers || !data.customers.length) {
-      if (typeof openSheet === 'function') {
-        openSheet('<h3>مشتری ندارید</h3><div class="empty">اول از بخش مشتریان، یک مشتری ثبت کنید.</div>' +
-          '<div class="btn-row"><a class="btn secondary" href="#/customers">رفتن به مشتریان</a></div>');
-      }
-      return;
-    }
-    const opts = data.customers.slice().sort(function (a, b) { return (a.name || '').localeCompare(b.name || '', 'fa'); })
-      .map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>'; }).join('');
-    openSheet(
-      '<h3>' + esc(title) + '</h3>' +
-      '<div class="field"><label>مشتری</label><select id="qa-pick-customer">' + opts + '</select></div>' +
-      '<div class="btn-row"><button class="btn" id="qa-pick-go">ادامه</button></div>'
-    );
-    const goBtn = document.getElementById('qa-pick-go');
-    if (goBtn) goBtn.onclick = function () {
-      const cid = document.getElementById('qa-pick-customer').value;
-      closeModal();
-      if (typeof fn === 'function') fn(cid);
-    };
+    // Customer selection now belongs to the destination form itself.
+    if (typeof fn === 'function') fn();
   }
 
   function quickActionsHtml() {
     const gameShortcut = '<a class="section-action" href="#/game">بازی فروش ←</a>';
-  function qaIco(name) { return dashboardIcon(name, 20); }
-
-  return '<div class="dashboard-block dash-quick-actions-block">' +
-      '<div class="dashboard-block-head"><div class="dash-section-label"><span class="dash-section-ico" aria-hidden="true">' + dashboardIcon('quick',20) + '</span><span>اقدام سریع</span></div>' + gameShortcut + '</div>' +
-      '<div class="dash-quick-actions dash-qa-bar">' +
-        '<button type="button" class="dash-qa-btn" data-qa="invoice"><span class="dash-qa-ico" aria-hidden="true">' + qaIco('invoice') + '</span><span class="dash-qa-label">فاکتور جدید</span></button>' +
-        '<button type="button" class="dash-qa-btn" data-qa="payment"><span class="dash-qa-ico" aria-hidden="true">' + qaIco('card') + '</span><span class="dash-qa-label">ثبت دریافت</span></button>' +
-        '<button type="button" class="dash-qa-btn" data-qa="visit"><span class="dash-qa-ico" aria-hidden="true">' + qaIco('visit') + '</span><span class="dash-qa-label">ثبت ویزیت</span></button>' +
-        '<a class="dash-qa-btn" href="#/evaluation"><span class="dash-qa-ico" aria-hidden="true">' + qaIco('shop') + '</span><span class="dash-qa-label">ارزیابی مغازه</span></a>' +
+    function qaIco(name) {
+      const paths = {
+        invoice: '<path d="M7 3.75h7l4 4v12.5H7z"/><path d="M14 3.75v4h4M9.5 12h6M9.5 15.5h6"/>',
+        visit: '<path d="M19 10.1c0 5.1-7 10.1-7 10.1S5 15.2 5 10.1a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.2"/>',
+        card: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M3.8 9.5h16.4M7 14h4"/>',
+        shop: '<path d="M4 10.5V20h16v-9.5M3.5 10.5l2-6h13l2 6"/><path d="M3.5 10.5a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 2 0M9 20v-5h6v5"/>'
+      };
+      return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || '') + '</svg>';
+    }
+    return '<div class="dashboard-block dash-quick-actions-block">' +
+      '<div class="dashboard-block-head dash-quick-actions-head">' + gameShortcut + '</div>' +
+    '</div>' +
+    '<div class="dash-quick-actions-dock" aria-label="اقدامات سریع">' +
+      '<div class="dash-glass-capsule" data-open="false">' +
+        '<button type="button" class="dash-glass-trigger" aria-label="نمایش اقدامات سریع" aria-expanded="false" aria-controls="dash-glass-actions">' +
+          '<span class="dash-glass-trigger-ico dash-glass-trigger-ico-bolt" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" fill="none"><path d="M13.2 2.8 5.8 13h5.1l-.7 8.2L18.2 10h-5.1l.1-7.2Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+          '<span class="dash-glass-trigger-ico dash-glass-trigger-ico-close" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="m6.5 6.5 11 11m0-11-11 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+          '<span class="dash-glass-trigger-label">اقدام سریع</span>' +
+        '</button>' +
+        '<div class="dash-glass-actions" id="dash-glass-actions" aria-hidden="true">' +
+          '<button type="button" class="dash-glass-action" data-qa="invoice" aria-label="فاکتور" title="فاکتور" tabindex="-1"><span class="dash-glass-action-ico" aria-hidden="true">' + qaIco('invoice') + '</span><span class="dash-glass-action-label">فاکتور</span></button>' +
+          '<button type="button" class="dash-glass-action" data-qa="visit" aria-label="ویزیت" title="ویزیت" tabindex="-1"><span class="dash-glass-action-ico" aria-hidden="true">' + qaIco('visit') + '</span><span class="dash-glass-action-label">ویزیت</span></button>' +
+          '<button type="button" class="dash-glass-action" data-qa="payment" aria-label="پرداخت" title="پرداخت" tabindex="-1"><span class="dash-glass-action-ico" aria-hidden="true">' + qaIco('card') + '</span><span class="dash-glass-action-label">پرداخت</span></button>' +
+          '<a class="dash-glass-action" data-qa="evaluation" href="#/evaluation" aria-label="ارزیابی" title="ارزیابی" tabindex="-1"><span class="dash-glass-action-ico" aria-hidden="true">' + qaIco('shop') + '</span><span class="dash-glass-action-label">ارزیابی</span></a>' +
+        '</div>' +
       '</div>' +
     '</div>';
   }
 
   function bindQuickActions(root) {
-    const wrap = root.querySelector('.dash-quick-actions');
-    if (!wrap) return;
-    wrap.addEventListener('click', function (e) {
+    const capsule = root.querySelector('.dash-glass-capsule');
+    if (!capsule) return;
+    const trigger = capsule.querySelector('.dash-glass-trigger');
+    const actions = capsule.querySelector('.dash-glass-actions');
+    if (global.__dashGlassCapsuleCleanup) global.__dashGlassCapsuleCleanup();
+
+    /* One short elastic deformation per open/close, run through WAAPI so it can
+       be interrupted and continue from the exact current geometry (same
+       technique as the bottom-nav indicator in nav.js). Skipped under
+       prefers-reduced-motion. */
+    const LIQUID_IN = [
+      { transform: 'scale(1,1)' },
+      { transform: 'scale(1.07,.88)', offset: 0.3 },
+      { transform: 'scale(.97,1.06)', offset: 0.66 },
+      { transform: 'scale(1,1)' }
+    ];
+    const LIQUID_OUT = [
+      { transform: 'scale(1,1)' },
+      { transform: 'scale(.94,1.05)', offset: 0.4 },
+      { transform: 'scale(1,1)' }
+    ];
+    function reduceMotion() {
+      return !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+    function playLiquid(open) {
+      if (typeof capsule.animate !== 'function' || reduceMotion()) return;
+      const from = global.getComputedStyle(capsule).transform;
+      if (capsule._liquidAnim) { try { capsule._liquidAnim.cancel(); } catch (_e) {} }
+      const frames = (open ? LIQUID_IN : LIQUID_OUT).map(function (f, i) {
+        return i === 0 ? Object.assign({}, f, { transform: from }) : f;
+      });
+      capsule._liquidAnim = capsule.animate(frames, {
+        duration: open ? 420 : 260,
+        easing: open ? 'cubic-bezier(.22,1.18,.36,1)' : 'cubic-bezier(.22,1,.36,1)'
+      });
+      capsule._liquidAnim.onfinish = function () { capsule._liquidAnim = null; };
+    }
+
+    function setOpen(open, restoreFocus) {
+      const wasOpen = capsule.getAttribute('data-open') === 'true';
+      capsule.setAttribute('data-open', open ? 'true' : 'false');
+      if (wasOpen !== open) playLiquid(open);
+      trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      trigger.setAttribute('aria-label', open ? 'بستن اقدامات سریع' : 'نمایش اقدامات سریع');
+      actions.setAttribute('aria-hidden', open ? 'false' : 'true');
+      actions.querySelectorAll('.dash-glass-action').forEach(function (item) {
+        item.setAttribute('tabindex', open ? '0' : '-1');
+      });
+      if (!open && restoreFocus) trigger.focus();
+    }
+    function onDocumentClick(e) {
+      if (capsule.getAttribute('data-open') === 'true' && !capsule.contains(e.target)) setOpen(false, false);
+    }
+    function onKeyDown(e) {
+      if (e.key === 'Escape' && capsule.getAttribute('data-open') === 'true') {
+        e.preventDefault(); setOpen(false, true);
+      }
+    }
+    function onScroll() {
+      if (capsule.getAttribute('data-open') === 'true') setOpen(false, false);
+    }
+    trigger.addEventListener('click', function () {
+      setOpen(capsule.getAttribute('data-open') !== 'true', false);
+    });
+    capsule.addEventListener('click', function (e) {
       const btn = e.target.closest('[data-qa]');
       if (!btn) return;
       const kind = btn.getAttribute('data-qa');
-      if (kind === 'invoice') quickActionPickCustomer('فاکتور جدید — انتخاب مشتری', function (cid) { if (typeof openAddInvoice === 'function') openAddInvoice(cid); });
-      else if (kind === 'payment') quickActionPickCustomer('ثبت دریافت — انتخاب مشتری', function (cid) { if (typeof openAddTransaction === 'function') openAddTransaction(cid); });
-      else if (kind === 'visit') quickActionPickCustomer('ثبت ویزیت — انتخاب مشتری', function (cid) { if (typeof openAddVisit === 'function') openAddVisit(cid); });
+      if (kind === 'invoice') quickActionPickCustomer('فاکتور جدید', function () { if (typeof openAddInvoice === 'function') openAddInvoice(); });
+      else if (kind === 'payment') quickActionPickCustomer('ثبت دریافت', function () { if (typeof openAddTransaction === 'function') openAddTransaction(); });
+      else if (kind === 'visit') quickActionPickCustomer('ثبت ویزیت', function () { if (typeof openAddVisit === 'function') openAddVisit(); });
+      setOpen(false, false);
     });
+    document.addEventListener('click', onDocumentClick, true);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    if (window.visualViewport) window.visualViewport.addEventListener('scroll', onScroll, { passive: true });
+    global.__dashGlassCapsuleCleanup = function () {
+      if (capsule._liquidAnim) { try { capsule._liquidAnim.cancel(); } catch (_e) {} capsule._liquidAnim = null; }
+      document.removeEventListener('click', onDocumentClick, true);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', onScroll);
+      if (window.visualViewport) window.visualViewport.removeEventListener('scroll', onScroll);
+    };
   }
-
 
   /* «کارهای پیشنهادی امروز» — pure UI read of the existing Action Engine.
      No decision logic here: sorting, urgency, action text and reason all
@@ -87,11 +166,11 @@
     try {
       if (typeof calculateAllActions === 'function') {
         items = (calculateAllActions(ctx) || []).filter(function (a) {
-          return a && a.actionType !== 'no_action';
+          return a && a.actionType !== 'no_action' && dashboardVisibleCustomerById(a.customerId);
         });
       } else if (typeof calculateAllCustomerActions === 'function') {
         items = (calculateAllCustomerActions(ctx) || []).filter(function (a) {
-          return a && a.actionType !== 'no_action';
+          return a && a.actionType !== 'no_action' && dashboardVisibleCustomerById(a.customerId);
         });
       }
     } catch (e) { return ''; }
@@ -261,7 +340,9 @@
 
     try {
       if (ctx && typeof ctx.receivableAttention === 'function') {
-        att = ctx.receivableAttention();
+        var rawAtt=ctx.receivableAttention();
+        var visibleRows=(rawAtt.rows||[]).filter(function(r){return dashboardVisibleCustomerById(r.customerId);});
+        att={count:visibleRows.length,totalBalance:visibleRows.reduce(function(sum,r){return sum+(Number(r.balance)||0);},0),rows:visibleRows};
       }
     } catch (e1) {}
 
@@ -269,9 +350,9 @@
       var todayMs = new Date(todayISO() + 'T00:00:00').getTime();
       var allChecks = (typeof data !== 'undefined' && Array.isArray(data.checks)) ? data.checks : [];
       allChecks.forEach(function (c) {
-        if (!c || !c.dueDate) return;
+        if (!c || !c.dueDate || !dashboardVisibleCustomerById(c.customerId)) return;
         // همان تعریف checkStatusLabel در checks.js: فقط 'cleared' نادیده گرفته می‌شود
-        if (c.status === 'cleared') return;
+        if (c.status === 'cleared' || c.status === 'bounced') return;
 
         var dueMs = new Date(c.dueDate + 'T00:00:00').getTime();
         if (!isFinite(dueMs)) return;
@@ -346,7 +427,9 @@
     var att = { count: 0, rows: [] };
     try {
       if (ctx && typeof ctx.receivableAttention === 'function') {
-        att = ctx.receivableAttention();
+        var rawAtt=ctx.receivableAttention();
+        var visibleRows=(rawAtt.rows||[]).filter(function(r){return dashboardVisibleCustomerById(r.customerId);});
+        att={count:visibleRows.length,totalBalance:visibleRows.reduce(function(sum,r){return sum+(Number(r.balance)||0);},0),rows:visibleRows};
       }
     } catch (e) {}
     if (!att.rows.length) return;
@@ -413,7 +496,7 @@
 
 
   function recentInvoicesHtml(ctx) {
-    const invs = (data.invoices || []).slice().sort(function (a, b) {
+    const invs = (data.invoices || []).filter(function(inv){return dashboardVisibleCustomerById(inv && inv.customerId);}).slice().sort(function (a, b) {
       return (b.date || '').localeCompare(a.date || '') || String(b.number || '').localeCompare(String(a.number || ''));
     }).slice(0, 5);
     if (!invs.length) return '';
@@ -430,6 +513,7 @@
   function recentVisitsHtml() {
     const items = [];
     (data.customers || []).forEach(function (c) {
+      if(!dashboardVisibleCustomerById(c.id)) return;
       (c.visits || []).forEach(function (v) { items.push({ customerId: c.id, name: c.name, date: v.date, time: v.time, result: v.result }); });
     });
     items.sort(function (a, b) { return (b.date || '').localeCompare(a.date || '') || (b.time || '').localeCompare(a.time || ''); });
@@ -570,6 +654,7 @@
   }
 
   async function renderInto(root, isStale, ctx) {
+    dashboardCustomerVisibilityCache = Object.create(null);
     // Lifecycle reconcile before painting Watch summary (additive; fail-open)
     if (typeof reconcileWatchLifecycle === 'function') {
       try { await reconcileWatchLifecycle(null, ctx); } catch (eRec) { console.warn('watch lifecycle reconcile failed', eRec); }
@@ -589,6 +674,7 @@
     const todaySnapshot = todaySnapshotHtml(ctx);
     const focusActions = todaysActionsHtml(ctx);
     const watchSummary = watchSummaryHtml(ctx);
+    const namedOneOffConversions = namedOneOffConversionHtml();
     const activityInvoices = recentInvoicesHtml(ctx);
     const activityVisits = recentVisitsHtml();
     const activityBody = activityInvoices + activityVisits;
@@ -603,6 +689,7 @@
       '<div class="dashboard-shell">' +
       '<div class="dashboard-eyebrow">مرکز فرماندهی روزانه</div>' +
       alertBar +
+      namedOneOffConversions +
       commitmentsGroupHtml() +
       todaySnapshot +
       targetHtml(metrics) +
@@ -631,6 +718,7 @@
       '</div>';
 
      bindMonthlyTarget(root, function () { renderInto(root, isStale, ctx); });
+    bindNamedOneOffDashboard(root);
     bindActionQueueToggle(root);
     bindQuickActions(root);
     bindAttentionLink(root, ctx);
@@ -654,10 +742,10 @@
       '</a>';
   }
   function openPaymentCount() {
-    return typeof PaymentPromises !== 'undefined' ? PaymentPromises.pendingList().length : 0;
+    return typeof PaymentPromises !== 'undefined' ? PaymentPromises.pendingList().filter(function(p){return dashboardVisibleCustomerById(p.customerId);}).length : 0;
   }
   function openDeliveryCount() {
-    return typeof DeliveryPromises !== 'undefined' ? DeliveryPromises.pendingAll().length : 0;
+    return typeof DeliveryPromises !== 'undefined' ? DeliveryPromises.pendingAll().filter(function(p){return dashboardVisibleCustomerById(p.customerId);}).length : 0;
   }
   function commitmentsGroupHtml() {
     var visit = typeof VisitPlanUI !== 'undefined' ? (VisitPlanUI.dashboardHtml() || '') : '';
@@ -669,6 +757,57 @@
       '</div>' +
       visit +
       '</section>';
+  }
+
+  function namedOneOffConversionHtml(){
+    if(typeof namedOneOffConversionCandidates!=='function') return '';
+    var candidates=namedOneOffConversionCandidates();
+    if(!candidates.length) return '';
+    var cards=candidates.map(function(row){
+      var c=row.customer;
+      return '<article class="named-oneoff-card">'+
+        '<div class="named-oneoff-main"><strong>'+esc(c.name||'—')+'</strong><span>'+faDigits(row.count)+' فاکتور معتبر ثبت‌شده</span></div>'+
+        '<p>این شخص تاکنون '+faDigits(row.count)+' فاکتور خرید داشته است. آیا می‌خواهی او را به مشتریان اضافه کنی؟</p>'+
+        '<div class="named-oneoff-actions"><button type="button" data-oneoff-convert="'+esc(c.id)+'">تکمیل اطلاعات و تبدیل به مشتری</button><button type="button" class="secondary" data-oneoff-defer="'+esc(c.id)+'">فعلاً نه، بعداً یادآوری شود</button></div>'+
+      '</article>';
+    }).join('');
+    return '<section class="dashboard-block named-oneoff-conversion"><div class="dashboard-block-head"><div class="dash-section-label"><span>پیشنهاد تبدیل به مشتری</span></div></div><div class="named-oneoff-list">'+cards+'</div></section>';
+  }
+
+  function bindNamedOneOffDashboard(root){
+    if(!root || root.__namedOneOffBound) return;
+    root.__namedOneOffBound=true;
+    root.addEventListener('click',async function(e){
+      var convert=e.target.closest('[data-oneoff-convert]');
+      if(convert){ if(typeof openConvertOneOffCustomer==='function') openConvertOneOffCustomer(convert.getAttribute('data-oneoff-convert')); return; }
+      var defer=e.target.closest('[data-oneoff-defer]');
+      if(defer){
+        var cid=defer.getAttribute('data-oneoff-defer');
+        var customer=(data.customers||[]).find(function(c){return c && c.id===cid;});
+        if(!customer || !customer.oneOffType || customer.oneOffType!=='named') return;
+        var snapshot=JSON.parse(JSON.stringify(data));
+        customer.conversionDeferredAtEventSeq=Math.max(0,Number(customer.conversionEventSeq)||0);
+        try{await saveData(); if(typeof render==='function') render();}
+        catch(err){restoreDataInPlace(snapshot);}
+        return;
+      }
+      var migrate=e.target.closest('[data-oneoff-migrate]');
+      if(migrate){
+        var key=migrate.getAttribute('data-oneoff-migrate');
+        var report=typeof getNamedOneOffMigrationReport==='function' ? getNamedOneOffMigrationReport() : null;
+        var group=report && report.groups.find(function(g){return g.key===key;});
+        if(!group || group.blockedReason) return;
+        var targetSelect=Array.from(root.querySelectorAll('[data-oneoff-target]')).find(function(el){return el.getAttribute('data-oneoff-target')===key;});
+        var targetChoice=targetSelect ? targetSelect.value : '';
+        if(!targetChoice){ if(typeof showToast==='function') showToast('ابتدا حساب مقصد را انتخاب کنید'); return; }
+        var targetLabel=targetChoice==='new' ? 'حساب مستقل جدید' : ((group.existingCustomers||[]).find(function(c){return 'existing:'+c.id===targetChoice;})||{}).name||'حساب انتخاب‌شده';
+        var ok=await appConfirm('سوابق دارای نام دقیق «'+group.name+'» به «'+targetLabel+'» منتقل شوند؟ این عملیات فقط با تأیید شما انجام می‌شود.');
+        if(!ok) return;
+        var result=await migrateNamedOneOffBuyerGroup(key,targetChoice);
+        if(result && result.ok){ if(typeof showToast==='function') showToast('سوابق به حساب مستقل منتقل شد'); if(typeof render==='function') render(); }
+        else if(typeof appAlert==='function') appAlert((result && result.error) || 'مهاجرت انجام نشد');
+      }
+    });
   }
 
   /* Commitments page: #/dashboard?section=commitments[&tab=payment|delivery].
@@ -738,5 +877,27 @@
     };
   }
 
+  global.NamedOneOffMigrationUI = {
+    renderForSearch: function(query){
+      var q=typeof normalizeOneOffBuyerName==='function' ? normalizeOneOffBuyerName(query) : String(query||'').trim().toLowerCase();
+      if(!q || typeof getNamedOneOffMigrationReport!=='function') return '';
+      var report=getNamedOneOffMigrationReport();
+      var groups=(report.groups||[]).filter(function(g){
+        var name=typeof normalizeOneOffBuyerName==='function' ? normalizeOneOffBuyerName(g.name) : String(g.name||'').trim().toLowerCase();
+        return name.indexOf(q)!==-1;
+      });
+      if(!groups.length) return '';
+      var cards=groups.map(function(g){
+        var reviewHint=g.invoices.length>1 ? '<p class="named-oneoff-migration-warning">همهٔ فاکتورهای دارای این نام دقیق به یک حساب منتقل می‌شوند؛ فقط در صورت تأیید تعلق آن‌ها به یک شخص ادامه دهید.</p>' : '';
+        var allocated=(g.unlinkedPayments||0)+(g.unlinkedChecks||0);
+        var allocatedHint=allocated ? '<span>'+faDigits(g.unlinkedPayments||0)+' پرداخت و '+faDigits(g.unlinkedChecks||0)+' چک بدون invoiceId با تخصیص مشخص</span>' : '';
+        var options='<option value="">انتخاب حساب مقصد…</option>'+(g.existingCustomers||[]).map(function(c){return '<option value="existing:'+esc(c.id)+'">حساب موجود: '+esc(c.name)+' · مانده '+toman(c.balance)+' ت'+(c.phone?' · '+esc(c.phone):'')+'</option>';}).join('')+'<option value="new">ساخت حساب مستقل جدید</option>';
+        var state=g.blockedReason ? '<p class="named-oneoff-migration-warning">'+esc(g.blockedReason)+'</p>' : '<div class="named-oneoff-migration-target"><select data-oneoff-target="'+esc(g.key)+'">'+options+'</select><button type="button" class="named-oneoff-migrate-btn" data-oneoff-migrate="'+esc(g.key)+'">تأیید و انتقال</button></div>';
+        return '<article class="named-oneoff-migration-row"><div><strong>'+esc(g.name)+'</strong><span>'+faDigits(g.invoices.length)+' فاکتور · '+faDigits(g.linkedPayments)+' پرداخت متصل · '+faDigits(g.linkedChecks)+' چک متصل</span>'+allocatedHint+reviewHint+'</div>'+state+'</article>';
+      }).join('');
+      return '<section class="dashboard-block named-oneoff-migration"><div class="dashboard-block-head"><div class="named-oneoff-migration-heading"><span class="named-oneoff-migration-tab">سوابق قدیمی</span><span class="named-oneoff-migration-caption">منطبق با نام جست‌وجوشده</span></div></div><div class="named-oneoff-migration-list">'+cards+'</div></section>';
+    },
+    bind: bindNamedOneOffDashboard
+  };
   global.DashboardView = { mount: mount, unmount: function () {} };
 })(typeof window !== 'undefined' ? window : this);

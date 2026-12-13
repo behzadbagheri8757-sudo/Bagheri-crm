@@ -855,7 +855,7 @@
     let customerRelationColor = null;
     let _storyTextRaw = '';
     if (isOneOffCustomer(c)) {
-      // مشتری یک‌بار‌مصرف: امتیاز/ریسک/داستان رفتاری معنا ندارد (چند نفر زیر یک حساب)
+      // مشتری بالقوه: امتیاز/ریسک/داستان رفتاری معنا ندارد (چند نفر زیر یک حساب)
     } else {
       let priority = null, action = null;
       try { if (typeof calculateCustomerPriority === 'function') priority = calculateCustomerPriority(c.id, { ctx: ctx }); } catch (eP) { priority = null; }
@@ -1017,21 +1017,23 @@
     const chkRows = chks.length
       ? chks
           .map(function (ch) {
-            const st = ch.status === 'cleared' ? 'پاس‌شده' : 'در جریان';
+            const st = ch.status === 'bounced' ? 'برگشتی' : (ch.status === 'cleared' ? 'وصول‌شده' : 'در جریان');
             const tagOpen = ch.invoiceId ? '<a class="ledger-row" href="#/invoice?id=' + encodeURIComponent(ch.invoiceId) + '&fromCustomer=' + encodeURIComponent(c.id) + '&fromSection=checks" style="text-decoration:none;color:inherit;">' : '<div class="ledger-row">';
             const tagClose = ch.invoiceId ? '</a>' : '</div>';
-            const stCls = ch.status === 'cleared' ? 'accent-olive' : 'accent-amber';
+            const stCls = ch.status === 'bounced' ? 'accent-rust' : (ch.status === 'cleared' ? 'accent-olive' : 'accent-amber');
             return (
               tagOpen +
               '<span class="name">' +
-              esc(ch.checkNumber || 'چک') +
-              '<span class="sub">سررسید: ' +
-              faDate(ch.dueDate) +
+              esc(ch.checkSeries ? ('سری ' + ch.checkSeries + ' · ') : '') + esc(ch.serialNumber || ch.checkNumber || 'چک') +
+              '<span class="sub">' + (ch.bankName ? esc(ch.bankName) + ' — ' : '') +
+              (ch.sayadId ? 'صیادی: ' + esc(ch.sayadId) + ' — ' : '') +
+              (ch.issueDate ? 'صدور: ' + faDate(ch.issueDate) + ' — ' : '') +
+              'وصول: ' + faDate(ch.dueDate) +
               ' — <span class="' +
               stCls +
               '">' +
               st +
-              '</span></span></span>' +
+              '</span></span>' + (ch.note ? '<span class="sub">' + esc(ch.note) + '</span>' : '') + '</span>' +
               '<span class="filler"></span>' +
               '<span class="amount">' +
               toman(ch.amount) +

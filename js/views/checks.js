@@ -23,6 +23,7 @@
   }
 
   function checkStatusLabel(ch) {
+    if (ch.status === 'bounced') return { label: 'برگشتی', cls: 'accent-rust', key: 'bounced' };
     if (ch.status === 'cleared') {
       return { label: 'وصول‌شده', cls: 'accent-olive', key: 'cleared' };
     }
@@ -41,13 +42,13 @@
   }
 
   function isDueSoon(ch) {
-    if (ch.status === 'cleared') return false;
+    if (ch.status === 'cleared' || ch.status === 'bounced') return false;
     const diff = dueDiffDays(ch);
     return diff !== null && diff >= 0 && diff <= 3;
   }
 
   function isOverdue(ch) {
-    if (ch.status === 'cleared') return false;
+    if (ch.status === 'cleared' || ch.status === 'bounced') return false;
     const diff = dueDiffDays(ch);
     return diff !== null && diff < 0;
   }
@@ -74,12 +75,12 @@
       overdue: e.status === 'pending' && e.dueDiff !== null && e.dueDiff < 0
     }));
     const total = rows.length;
-    const q = (chkQuery || '').trim().toLowerCase();
+    const q = normalizePersianSearchText(chkQuery);
     if (q) {
       rows = rows.filter(r =>
-        (r.e.supplier.name || '').toLowerCase().includes(q) ||
-        String(r.e.payment.checkNumber || '').toLowerCase().includes(q) ||
-        String(r.e.face || '').includes(q)
+        normalizePersianSearchText(r.e.supplier.name).includes(q) ||
+        normalizePersianSearchText(r.e.payment.checkNumber).includes(q) ||
+        normalizePersianSearchText(r.e.face).includes(q)
       );
     }
     if (chkFilter === 'pending' || chkFilter === 'cleared' || chkFilter === 'bounced') rows = rows.filter(r => r.e.status === chkFilter);
@@ -138,17 +139,20 @@
       };
     });
 
-    const q = (chkQuery || '').trim().toLowerCase();
+    const q = normalizePersianSearchText(chkQuery);
     if (q) {
       rows = rows.filter(r =>
-        (r.partyName || '').toLowerCase().includes(q) ||
-        String(r.ch.checkNumber || '').toLowerCase().includes(q) ||
-        String(r.ch.amount || '').includes(q) ||
-        String(r.inv && r.inv.number || '').includes(q)
+        normalizePersianSearchText(r.partyName).includes(q) ||
+        normalizePersianSearchText(r.ch.checkNumber).includes(q) ||
+        normalizePersianSearchText(r.ch.sayadId).includes(q) ||
+        normalizePersianSearchText(r.ch.bankName).includes(q) ||
+        normalizePersianSearchText(r.ch.amount).includes(q) ||
+        normalizePersianSearchText(r.inv && r.inv.number).includes(q)
       );
     }
 
     if (chkFilter === 'pending') rows = rows.filter(r => r.st.key === 'pending');
+    else if (chkFilter === 'bounced') rows = rows.filter(r => r.st.key === 'bounced');
     else if (chkFilter === 'cleared') rows = rows.filter(r => r.st.key === 'cleared');
     else if (chkFilter === 'dueSoon') rows = rows.filter(r => r.dueSoon);
     else if (chkFilter === 'overdue') rows = rows.filter(r => r.overdue);
@@ -161,7 +165,8 @@
 
     const totalAll = rows.reduce((s,r) => s + (r.ch.amount || 0), 0);
     sumEl.innerHTML = checkSummaryHtml(rows.length, totalAll, [
-      { id: 'overdue', n: (data.checks || []).filter(c => isOverdue(c)).length, label: 'سررسید گذشته', cls: '' }
+      { id: 'overdue', n: (data.checks || []).filter(c => isOverdue(c)).length, label: 'سررسید گذشته', cls: '' },
+      { id: 'bounced', n: (data.checks || []).filter(c => c.status==='bounced').length, label: 'برگشتی', cls: 'warn' }
     ]);
 
     if (!rows.length) {
@@ -176,18 +181,20 @@
         ? ` · <a href="#/invoice?id=${encodeURIComponent(ch.invoiceId)}" class="tx-inline-link">فاکتور #${esc(String(r.inv ? r.inv.number : '—'))}</a>`
         : '';
       const dueCls = (r.dueSoon || r.overdue) ? 'accent-rust' : '';
-      const statusCls = r.st.key === 'cleared' ? 'accent-olive' : ((r.dueSoon || r.overdue) ? 'accent-rust' : 'accent-amber');
+      const statusCls = r.st.key === 'bounced' ? 'accent-rust' : (r.st.key === 'cleared' ? 'accent-olive' : ((r.dueSoon || r.overdue) ? 'accent-rust' : 'accent-amber'));
       return `<div class="ledger-row tx-row" style="cursor:default;align-items:flex-start;">
         <span class="name" style="flex:1;min-width:0;">
           <a href="${partyHref}" class="tx-row-title" style="text-decoration:none;color:inherit;">${esc(r.partyName)}</a>
-          <span class="sub">${ch.checkNumber ? 'ش ' + esc(ch.checkNumber) + ' · ' : ''}سررسید <span class="${dueCls}">${faDate(ch.dueDate)}</span>${invLink}</span>
+          <span class="sub">${ch.checkSeries ? 'سری ' + esc(ch.checkSeries) + ' · ' : ''}${(ch.serialNumber||ch.checkNumber) ? 'سریال ' + esc(ch.serialNumber||ch.checkNumber) + ' · ' : ''}${ch.bankName ? esc(ch.bankName) + ' · ' : ''}${ch.issueDate ? 'صدور ' + faDate(ch.issueDate) + ' · ' : ''}وصول <span class="${dueCls}">${faDate(ch.dueDate)}</span>${invLink}</span>
+          ${ch.sayadId ? '<span class="sub">صیادی: ' + esc(ch.sayadId) + '</span>' : ''}
+          ${ch.note ? '<span class="sub">' + esc(ch.note) + '</span>' : ''}
           ${r.dueSoon && r.st.key === 'pending' ? '<span class="sub accent-rust">سررسید نزدیک</span>' : ''}
           ${r.overdue && r.st.key === 'pending' ? '<span class="sub accent-rust">سررسید گذشته</span>' : ''}
         </span>
         <span class="filler"></span>
         <span class="amount tx-row-amount">
           <span class="tx-row-total">${toman(ch.amount)} ت</span>
-          <button type="button" class="btn small secondary tx-status-btn ${statusCls}" data-toggle-check="${esc(ch.id)}">${r.st.label}</button>
+          ${ch.status==='pending' ? '<button type="button" class="btn small secondary tx-status-btn accent-olive" data-check-state="cleared" data-toggle-check="' + esc(ch.id) + '">وصول شد</button><button type="button" class="btn small secondary tx-status-btn accent-rust" data-check-state="bounced" data-toggle-check="' + esc(ch.id) + '">برگشت</button>' : '<button type="button" class="btn small secondary tx-status-btn ' + statusCls + '" data-check-state="pending" data-toggle-check="' + esc(ch.id) + '">' + r.st.label + ' · بازگردانی</button>'}
         </span>
       </div>`;
     }).join('');
@@ -234,6 +241,7 @@
         ${chip('pending','در جریان')}
         ${chip('dueSoon','سررسید نزدیک')}
         ${chip('cleared', isSup ? 'پرداخت‌شده' : 'وصول‌شده')}
+        ${!isSup ? chip('bounced','برگشتی') : chip('bounced','برگشتی')}
       </div>
       <div class="lp-summary-row">
         <div id="check-summary" class="lp-summary"></div>
@@ -314,13 +322,17 @@
       const id = btn.getAttribute('data-toggle-check');
       const chk = data.checks.find(x => x.id === id);
       if (!chk) return;
-      if(!(await appConfirm(chk.status === 'cleared' ? 'وضعیت این چک به «در جریان» برگردد؟' : 'این چک به‌عنوان «وصول‌شده» ثبت شود؟'))) return;
+      const nextStatus = btn.getAttribute('data-check-state') || (chk.status === 'cleared' ? 'pending' : 'cleared');
+      const prompt = nextStatus==='bounced'
+        ? 'این چک برگشت خورده است؟ با تأیید، مبلغ چک مجدداً به بدهی مشتری اضافه می‌شود.'
+        : (nextStatus==='cleared' ? 'وصول این چک تأیید می‌شود؟' : 'وضعیت چک به «در جریان» بازگردد؟');
+      if(!(await appConfirm(prompt))) return;
       await withSubmitGuard(btn, async function(){
         const prev = chk.status;
-        chk.status = chk.status === 'cleared' ? 'pending' : 'cleared';
+        chk.status = nextStatus;
         try {
           await saveData();
-          showToast(chk.status === 'cleared' ? 'چک وصول شد' : 'چک به حالت در جریان برگشت');
+          showToast(chk.status === 'cleared' ? 'چک وصول شد' : (chk.status==='bounced' ? 'چک برگشتی شد و بدهی مشتری اصلاح شد' : 'چک به حالت در جریان برگشت'));
           renderCheckListOnly();
         } catch (err) {
           chk.status = prev;
@@ -352,7 +364,7 @@
     if (fab) fab.style.display = chkSide === 'customer' ? 'block' : 'none';
     var validChkFilters = chkSide === 'supplier'
       ? ['all', 'pending', 'cleared', 'bounced', 'dueSoon', 'overdue']
-      : ['all', 'pending', 'cleared', 'dueSoon', 'overdue'];
+      : ['all', 'pending', 'cleared', 'bounced', 'dueSoon', 'overdue'];
     var incomingFilter = params && params.filter;
     chkFilter = (incomingFilter && validChkFilters.indexOf(incomingFilter) !== -1)
       ? incomingFilter

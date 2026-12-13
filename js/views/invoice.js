@@ -116,8 +116,8 @@
 
     /* ---- on the invoice itself ---- */
     const nonCheckOnRec = (inv.cashPaid || 0) + (inv.cardPaid || 0) + (inv.transferPaid || 0);
-    const checkOnRec = inv.checkPaid || 0;
     const onRec = invoiceOnRecordPaid(inv);
+    const checkOnRec = Math.max(0, onRec - nonCheckOnRec);
     const hasPrev = acctNum(inv.prevBalance);
     const hasNew = acctNum(inv.newBalance);
     const snapOk = !(hasPrev && hasNew) ||

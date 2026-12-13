@@ -22,8 +22,8 @@
     return c ? (c.name || '—') : '—';
   }
   function afterChange() { if (typeof render === 'function') render(); }
-  function isOneOff(cid) { return isOneOffCustomer((data.customers || []).find(function (x) { return x && x.id === cid; })); }
-  /** One-off customers («متفرقه»): the note carries WHO ordered, so lists show it. */
+  function isOneOff(cid) { var c=(data.customers || []).find(function (x) { return x && x.id === cid; }); return typeof isAggregateOneOffCustomer === 'function' ? isAggregateOneOffCustomer(c) : isOneOffCustomer(c); }
+  /** Public aggregate account («متفرقه»): the note carries WHO ordered, so lists show it. */
   function whoHint(p) { return (p.note && p.items && p.items.length && isOneOff(p.customerId)) ? ' · ' + esc(p.note) : ''; }
   function fa(n) { return enToFaDigits(String(n)); }
 
