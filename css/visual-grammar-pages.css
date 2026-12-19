@@ -569,8 +569,10 @@ html .inv-sheet-v2 .inv-items-card-label{font-size:var(--vg-type-section);font-w
 .inv-sheet-v2 .inv-profit-summary{background:var(--vg-color-surface);border:0;border-radius:var(--vg-radius-soft);box-shadow:none;}
 .inv-sheet-v2 .inv-line+.inv-line::before{background:var(--vg-color-divider);}
 .inv-sheet-v2 .inv-line-main{padding:14px 16px 6px;}
-.inv-sheet-v2 .inv-line-sub{padding:6px 16px 0;min-height:56px;}
-.inv-sheet-v2 .inv-line-qtyrate{gap:10px;}
+.inv-sheet-v2 .inv-line-sub{padding:6px 16px 0;min-height:0;}
+.inv-sheet-v2 .inv-line-qtyrate{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;width:100%;direction:rtl;}
+.inv-sheet-v2 .inv-line-field{display:flex;flex-direction:column;gap:6px;min-width:0;}
+.inv-sheet-v2 .inv-line-field-label{font-size:12px;font-weight:500;line-height:1.3;color:var(--vg-color-text-muted);text-align:right;}
 .inv-sheet-v2 .inv-mini-input{width:76px;min-width:76px;height:44px;border-radius:12px;font-size:15px;}
 .inv-sheet-v2 .inv-mini-input-price{width:120px;min-width:120px;}
 @media (max-width:360px){
@@ -585,13 +587,13 @@ html .inv-sheet-v2 input.inv-mini-input.has-input-clear{padding-inline-end:26px 
 html .inv-sheet-v2 .inv-line-view-active{background:var(--vg-color-surface-soft);}
 .inv-sheet-v2 .inv-line.is-active:not(.inv-line-empty) .inv-line-sub::after{content:'';flex:none;width:16px;height:16px;margin-inline-start:auto;opacity:.38;background-color:var(--vg-color-text-muted);pointer-events:none;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 15 6-6 6 6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 15 6-6 6 6'/%3E%3C/svg%3E") center/contain no-repeat;}
 .inv-sheet-v2 .inv-line-view-active .row-product-search.inv-line-name{padding-left:50px !important;}
-html .inv-sheet-v2 .inv-line-del{width:24px;height:24px;border:0;border-radius:999px;background:var(--vg-color-danger, #FF3B30);color:#fff;font-size:15px;font-weight:600;line-height:1;display:inline-flex;align-items:center;justify-content:center;padding:0;box-shadow:none;}
+html .inv-sheet-v2 .inv-line-del{width:28px;height:28px;min-width:28px;border:0;border-radius:999px;background:rgba(255,255,255,.62);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);color:var(--vg-color-danger, #FF3B30);font-size:0;line-height:0;display:inline-flex;align-items:center;justify-content:center;padding:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 2px 8px rgba(0,0,0,.12);}
+html .inv-sheet-v2 .inv-line-del svg{display:block;width:13px;height:13px;}
 html .inv-sheet-v2 .inv-line-del:active{background-color:var(--vg-color-danger-soft);color:var(--vg-color-danger);}
 .prod-drop-panel{border:1px solid var(--vg-color-border);border-radius:20px;box-shadow:var(--vg-shadow-overlay), 0 0 0 1px var(--vg-color-border);}
 html[data-theme="dark"] .prod-drop-panel{background:var(--vg-glass-tint);border-color:var(--vg-color-border);box-shadow:var(--vg-shadow-overlay), 0 0 0 1px var(--vg-color-border);}
 .inv-sheet-v2 .inv-line:has(.prod-drop.is-open) .inv-line-view-active{box-shadow:inset 0 0 0 1.5px var(--vg-color-primary);}
 .inv-sheet-v2 .inv-summary-section{padding:16px 16px 14px;}
-.inv-sheet-v2 .inv-summary-section .inv-section-title{margin-bottom:8px;}
 .inv-summary-section #calc-summary .ledger-row{padding:7px 0;}
 html .inv-sheet-v2 .inv-summary-section #calc-summary .inv-sum-tertiary .name,
 html .inv-sheet-v2 .inv-summary-section #calc-summary .inv-sum-tertiary .amount,
@@ -653,10 +655,8 @@ html[data-theme="dark"] .bp-target-strip.is-ontrack .bp-target-strip-status{colo
 html:not([data-theme="dark"]) .rp-sec-link{color:color-mix(in srgb,var(--vg-color-primary) 78%,#000);}
 html .inv-sheet-v2 .inv-header-title-main{font-size:17px;font-weight:600;}
 html .inv-sheet-v2 .inv-header-title-sub{font-size:11px;font-weight:400;}
-html .inv-sheet-v2 button.inv-header-save.btn{font-size:15px;font-weight:600;}
-html .inv-sheet-v2 .inv-header-btn{font-size:15px;font-weight:500;}
-html .inv-sheet-v2 .inv-customer-name{font-size:13px;font-weight:600;}
-html .inv-sheet-v2 .inv-customer-meta{font-size:12px;font-weight:400;}
+html .inv-sheet-v2 .inv-customer-selected-name{font-size:15px;font-weight:600;}
+html .inv-sheet-v2 .inv-customer-phone{font-size:13px;font-weight:400;}
 html .inv-sheet-v2 .inv-total-chip{padding:8px 16px;}
 html .inv-sheet-v2 .inv-total-chip-label{font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;}
 html .inv-sheet-v2 .inv-total-chip-value{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;}
@@ -665,6 +665,7 @@ html .inv-sheet-v2 .inv-line-collapsed .inv-line-name{line-height:1.5;font-size:
 html .inv-sheet-v2 .inv-line-collapsed .inv-line-amount{line-height:1.4;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;}
 html .inv-sheet-v2 .inv-line-figures{gap:3px;}
 html .inv-sheet-v2 .inv-line-collapsed .inv-line-calc{font-size:11px;font-weight:400;line-height:1.4;color:var(--vg-color-text-muted);opacity:.9;font-variant-numeric:tabular-nums;}
+html .inv-sheet-v2 .inv-line-head-amount{flex:0 0 auto;margin-inline-start:auto;padding-inline-end:40px;font-size:15px;font-weight:600;line-height:1.35;color:var(--vg-color-text);font-variant-numeric:tabular-nums;white-space:nowrap;}
 html .inv-sheet-v2 .inv-line-view-active .row-product-search.inv-line-name{font-size:13px !important;font-weight:500 !important;}
 html .inv-sheet-v2 .inv-mini-input{font-size:15px;font-weight:500;}
 html .inv-sheet-v2 .inv-line-qtyrate{font-size:13px;font-weight:400;font-variant-numeric:tabular-nums;}
@@ -1145,16 +1146,11 @@ html[data-theme="dark"] #main .lp-flag.warn{background:rgba(251,191,36,.16);colo
 #main .dashboard-shell .bp-target-strip.is-done .bp-cap-liquid{background:linear-gradient(180deg,#5FD9A8 0%,#22B573 55%,#14935D 100%);}
 
 /* ---- فاکتور: نوار بالای برگه به سبک iOS (انصراف سمت راست، ثبت سمت چپ در RTL) ---- */
-html .inv-sheet-v2 .inv-header{background:var(--vg-color-surface);border-bottom:0.5px solid rgba(60,60,67,0.18);box-shadow:none;}
-html .inv-sheet-v2 .inv-header-btn{background:transparent;border:0;box-shadow:none;min-height:44px;padding:8px 2px;color:var(--vg-color-primary);font-size:17px;font-weight:400;}
-html .inv-sheet-v2 button.inv-header-save.btn{background:transparent;border:0;box-shadow:none;min-height:44px;padding:8px 2px;color:var(--vg-color-primary);font-size:17px;font-weight:600;}
-
 /* ---- فاکتور مرحلهٔ ۲: بخش‌ها به گروه‌های iOS (عنوان بالا، کارت گروهی، جداکنندهٔ نازک) ---- */
 html .inv-sheet-v2 .inv-section{margin:0 0 16px;}
 html .inv-sheet-v2 .inv-section-title,
 html .inv-sheet-v2 .inv-items-card-head,
 html .inv-sheet-v2 .inv-payment-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:0 16px 4px;font-size:13px;font-weight:400;color:var(--vg-color-text-muted);}
-html .inv-sheet-v2 .inv-customer-context,
 html .inv-sheet-v2 .inv-items-card,
 html .inv-sheet-v2 .inv-rows,
 html .inv-sheet-v2 .inv-payment-actions,
@@ -1176,9 +1172,19 @@ html .inv-sheet-v2 .inv-row-buyer .inv-row-input:focus{outline:2px solid var(--v
 /* ---- فاکتور مرحلهٔ ۳: اقلام به‌صورت ردیف iOS با استپر تعداد و حذف ---- */
 html .inv-sheet-v2 .inv-items .inv-line{padding:12px 16px;border:0;border-bottom:0.5px solid rgba(60,60,67,0.12);border-radius:0;background:transparent;box-shadow:none;}
 html .inv-sheet-v2 .inv-items .inv-line:last-child{border-bottom:0;}
-html .inv-sheet-v2 .inv-qty-stepper{display:inline-flex;align-items:center;gap:6px;}
-html .inv-sheet-v2 .inv-qty-step{width:30px;height:30px;border:0;border-radius:999px;background:rgba(118,118,128,0.14);color:var(--vg-color-primary);font-size:18px;font-weight:500;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;}
-html .inv-sheet-v2 .inv-qty-step:active{background:rgba(118,118,128,0.26);}
+html .inv-sheet-v2 .inv-qty-stepper{display:flex;align-items:center;justify-content:space-between;gap:0;height:38px;padding:0;box-sizing:border-box;border-radius:999px;background:rgba(118,118,128,0.12);}
+html .inv-sheet-v2 .inv-qty-stepper .inv-mini-input{flex:1 1 auto;width:auto;min-width:0;height:38px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:center;font-size:17px;font-weight:600;}
+html .sheet.inv-sheet-host .inv-qty-stepper .inv-mini-input:focus{border:0;box-shadow:none;}
+html .inv-sheet-v2 .inv-qty-step{position:relative;flex:0 0 40px;width:40px;height:38px;border:0;border-radius:0;background:transparent;color:var(--vg-color-primary, #007AFF);font-size:22px;font-weight:400;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;}
+html .inv-sheet-v2 .inv-qty-step:active{opacity:.45;}
+html .inv-sheet-v2 .inv-qty-step:first-child::after,
+html .inv-sheet-v2 .inv-qty-step:last-child::after{content:'';position:absolute;top:25%;bottom:25%;width:.5px;background:var(--vg-color-divider);pointer-events:none;}
+html .inv-sheet-v2 .inv-qty-step:first-child::after{inset-inline-end:0;}
+html .inv-sheet-v2 .inv-qty-step:last-child::after{inset-inline-start:0;}
+html .inv-sheet-v2 .inv-price-box{flex:1 1 auto;display:flex;align-items:center;gap:6px;height:38px;padding:0 14px;box-sizing:border-box;border-radius:999px;background:rgba(118,118,128,0.12);}
+html .inv-sheet-v2 .inv-price-box .inv-mini-input{flex:1 1 auto;width:auto;min-width:0;height:38px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:center;font-size:17px;font-weight:600;}
+html .sheet.inv-sheet-host .inv-price-box .inv-mini-input:focus{border:0;box-shadow:none;}
+html .inv-sheet-v2 .inv-price-box .inv-line-unit{flex:0 0 auto;font-size:13px;}
 
 /* ---- فاکتور مرحلهٔ ۴: روش دریافت به‌صورت سگمنت iOS (لنز از ui-segmented.js) ---- */
 /* ios-seg is doubled on purpose: it must outrank the dark-mode .ios-seg.ios-seg rule. */
@@ -1223,15 +1229,10 @@ html .inv-sheet-v2 .inv-check-details input,html .inv-sheet-v2 .inv-check-detail
 @keyframes invPaymentSheetIn{from{transform:translateY(24px);opacity:.7}to{transform:translateY(0);opacity:1}}
 html .inv-sheet-v2 .inv-payment-actions .inv-payment-action{min-height:52px;gap:2px;}
 
-/* ---- فاکتور: ردیف «افزودن قلم جدید» به‌صورت ردیف iOS (هم‌راستا با ردیف‌های گروه) ---- */
-html .inv-sheet-v2 .inv-items-card > .inv-add-line{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;margin:0;padding:10px 16px;border:0;border-top:0.5px solid rgba(60,60,67,0.12);border-radius:0;background:transparent;box-shadow:none;color:var(--vg-color-primary);font-family:inherit;font-size:15px;font-weight:500;text-align:start;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+/* ---- فاکتور: تنها نقطهٔ ورود افزودن کالا، به‌صورت ردیف iOS ---- */
+html .inv-sheet-v2 .inv-items-card > .inv-add-line{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;margin:0;padding:10px 16px;border:0;border-top:0.5px solid rgba(60,60,67,0.12);border-radius:0;background:transparent;box-shadow:none;color:var(--vg-color-primary);font-family:inherit;font-size:15px;font-weight:600;text-align:start;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 html .inv-sheet-v2 .inv-items-card > .inv-add-line:active{background:rgba(118,118,128,0.10);}
 html .inv-sheet-v2 .inv-add-line-icon{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:var(--vg-color-primary);color:#fff;font-size:17px;font-weight:500;line-height:1;flex:none;}
-/* ---- فاکتور: دکمه‌های انصراف و ثبت، بدون فاصلهٔ حروف و بدون کم‌رنگی ---- */
-html .inv-sheet-v2 .inv-header-btn,
-html .inv-sheet-v2 button.inv-header-save.btn{letter-spacing:0;opacity:1;text-transform:none;font-family:inherit;-webkit-font-smoothing:antialiased;}
-html .inv-sheet-v2 .inv-header-btn{color:#0A84FF;}
-html .inv-sheet-v2 button.inv-header-save.btn{color:#0A84FF;}
 
 /* ---- ویزیت: تعداد محصول قبول‌شده (− مقدار +) ---- */
 html .vp-qty{display:inline-flex;align-items:center;gap:6px;flex:none;}
@@ -1239,3 +1240,170 @@ html .vp-qty-step{width:28px;height:28px;border:0;border-radius:999px;background
 html .vp-qty-step:active{background:rgba(118,118,128,0.26);}
 html .vp-qty-input{width:56px;height:30px;border:0;border-radius:8px;background:var(--vg-color-surface-soft, #F2F2F7);color:var(--vg-color-text);font-size:14px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;font-family:inherit;padding:0 4px;}
 html .vp-qty-input:focus{outline:2px solid var(--vg-color-primary);outline-offset:0;}
+
+/* ===== DetentSheet (v186) — غیرمودال؛ ریشه #detentRoot؛ js/ui-detent-sheet.js ===== */
+.ds-root{position:fixed;top:0;left:0;right:0;bottom:0;z-index:60;pointer-events:none;--qv-box-radius:14px;--ds-p:0;--ds-side:calc((1 - var(--ds-p)) * 10px);--ds-gap-b:calc((1 - var(--ds-p)) * (12px + env(safe-area-inset-bottom,0px)));--ds-r-top:calc(22px + (1 - var(--ds-p)) * 8px);--ds-r-bot:calc((1 - var(--ds-p)) * 30px);}
+/* تنها لایه‌ی تیره/بلور این ریشه. pointer-events:none تا ردیف‌های پشت قابل تپ بمانند. */
+.ds-scrim{position:absolute;inset:0;background:rgba(11,31,58,.5);-webkit-backdrop-filter:none;backdrop-filter:none;opacity:0;pointer-events:none;transition:opacity 320ms cubic-bezier(.32,.72,0,1);}
+.ds-root.is-shown .ds-scrim{opacity:1;}
+.ds-root.is-closed{visibility:hidden;}
+.ds-sheet{position:absolute;left:var(--ds-side);right:var(--ds-side);bottom:var(--ds-gap-b);isolation:isolate;height:90vh;height:90dvh;box-sizing:border-box;
+  display:flex;flex-direction:column;pointer-events:auto;overflow:hidden;
+  background:var(--vg-glass-sheen),var(--vg-glass-tint);backdrop-filter:var(--vg-glass-blur);-webkit-backdrop-filter:var(--vg-glass-blur);color:var(--vg-color-text);border-radius:var(--ds-r-top) var(--ds-r-top) var(--ds-r-bot) var(--ds-r-bot);
+  box-shadow:0 -8px 30px rgba(0,0,0,.14);
+  transform:translate3d(0,100%,0);will-change:transform;}
+.ds-sheet.is-animating{transition:transform 320ms cubic-bezier(.32,.72,0,1),left 320ms cubic-bezier(.32,.72,0,1),right 320ms cubic-bezier(.32,.72,0,1),bottom 320ms cubic-bezier(.32,.72,0,1),border-radius 320ms cubic-bezier(.32,.72,0,1);}
+/* سطح کامل کمی مات‌تر: یک لایه‌ی opacity پشت محتوا (بدون تغییر رنگ شیشه) */
+.ds-sheet::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--vg-color-surface);opacity:calc(var(--ds-p) * .35);pointer-events:none;}
+.ds-root.is-animating .ds-sheet::before{transition:opacity 320ms cubic-bezier(.32,.72,0,1);}
+.ds-sheet.is-dragging,.ds-sheet.is-dragging .ds-frame,.ds-sheet.is-dragging .ds-body{transition:none;}
+/* فوتر: پین‌شده به لبه‌ی پایین ریشه، خواهر شیت (نه داخل قاب). ورود/خروج با transform + opacity. */
+.ds-root.is-shown .ds-actions{transform:translate3d(0,0,0);opacity:1;visibility:visible;pointer-events:auto;transition:transform 320ms cubic-bezier(.32,.72,0,1),opacity 200ms ease,visibility 0s;}
+.ds-root.is-animating.is-shown .ds-actions{transition:transform 320ms cubic-bezier(.32,.72,0,1),opacity 200ms ease,visibility 0s,left 320ms cubic-bezier(.32,.72,0,1),right 320ms cubic-bezier(.32,.72,0,1),bottom 320ms cubic-bezier(.32,.72,0,1),padding-bottom 320ms cubic-bezier(.32,.72,0,1),border-radius 320ms cubic-bezier(.32,.72,0,1);}
+.ds-root.is-animating:not(.is-shown) .ds-actions{transition:transform 320ms cubic-bezier(.32,.72,0,1),opacity 200ms ease,visibility 0s linear 320ms,left 320ms cubic-bezier(.32,.72,0,1),right 320ms cubic-bezier(.32,.72,0,1),bottom 320ms cubic-bezier(.32,.72,0,1),padding-bottom 320ms cubic-bezier(.32,.72,0,1),border-radius 320ms cubic-bezier(.32,.72,0,1);}
+/* قاب: ارتفاعش inline و برابر ارتفاع دیدنی است (H − offset) */
+.ds-frame{height:100%;display:flex;flex-direction:column;box-sizing:border-box;min-height:0;}
+body.ds-open .bottom-nav,
+body.ds-open .fab{opacity:0;pointer-events:none;}
+/* فضای پایین لیست‌ها، تا آخرین ردیف بالای شیت دیده شود */
+/* صفحه‌ی پشت قفل است (js: lockPage) */
+body.ds-open{overscroll-behavior:none;}
+
+/* تماس: دایره‌ی آبی مثل دکمه‌ی تماس آیفون، کنار شماره‌ی مشتری */
+.ds-meta-row{display:contents;}
+.ds-meta-row .ds-meta{grid-column:1;grid-row:2;align-self:center;min-width:0;margin-top:2px;}
+/* دکمه‌ی تماس: دایره‌ی ۴۴px، آیکون توپر، بدون border؛ در انتهای ردیف (چپ در RTL) */
+.ds-call{grid-column:2;grid-row:2;justify-self:center;align-self:center;margin:0;width:40px;height:40px;box-sizing:border-box;border:0;border-radius:50%;display:grid;place-items:center;padding:0;background:var(--vg-color-primary);color:var(--vg-color-surface);box-shadow:0 1px 3px rgba(11,31,58,.12);text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform 160ms ease,opacity 160ms ease;}
+.ds-call svg{display:block;width:18px;height:18px;}
+.ds-call:active{transform:scale(.94);opacity:.85;}
+.ds-meta .ds-phone{direction:ltr;unicode-bidi:isolate;display:inline-block;}
+.ds-call:focus-visible{outline:2px solid var(--vg-color-primary);outline-offset:2px;}
+.ds-handle-zone{flex:none;height:44px;display:flex;align-items:center;justify-content:center;
+  touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab;}
+.ds-handle{width:40px;height:5px;border-radius:3px;background:rgba(60,60,67,.32);pointer-events:none;}
+html[data-theme="dark"] .ds-handle{background:rgba(235,235,245,.36);}
+
+.ds-head{flex:none;display:grid;grid-template-columns:minmax(0,1fr) max-content;column-gap:12px;align-items:center;padding:0 16px 10px;box-sizing:border-box;touch-action:none;}
+.ds-head-main{display:contents;}
+.ds-head-main>.ds-title{grid-column:1;grid-row:1;align-self:center;}
+.ds-head-tools{grid-column:2;grid-row:1;justify-self:center;display:flex;align-items:center;justify-content:center;gap:4px;margin:0;}
+.ds-title{margin:0;font-size:16px;font-weight:600;line-height:1.4;color:var(--vg-color-text);
+  overflow-wrap:anywhere;word-break:break-word;outline:none;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+.ds-title:focus{outline:none;}
+.ds-title:focus-visible{box-shadow:0 0 0 3px var(--vg-color-primary-soft);border-radius:6px;}
+.ds-sheet.ds-no-ring .ds-title:focus-visible{box-shadow:none;}
+.ds-meta{margin-top:2px;font-size:12px;line-height:1.6;color:var(--vg-color-text-muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ds-status-row{display:contents;}
+.ds-balance-block{grid-column:1;grid-row:3;display:flex;flex-direction:column;justify-content:center;min-width:0;margin-top:8px;}
+.ds-balance-foot{display:flex;align-items:center;gap:8px;margin-top:2px;}
+.ds-status-row>.ds-chip{grid-column:2;grid-row:3;justify-self:center;align-self:center;height:24px;box-sizing:border-box;}
+.ds-balance{font-size:24px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:0;color:var(--vg-color-text);}
+.ds-balance.is-debt{color:var(--vg-color-danger);}
+.ds-balance small{font-size:13px;font-weight:600;margin-inline-start:4px;}
+.ds-balance-label{font-size:12px;font-weight:600;color:var(--vg-color-text-muted);}
+.ds-chip{display:inline-flex;align-items:center;gap:6px;flex:none;padding:4px 10px;border-radius:999px;
+  font-size:12px;font-weight:600;background:var(--vg-color-surface-soft);color:var(--vg-color-text-muted);}
+.ds-chip::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;}
+.ds-chip.is-danger{background:var(--vg-color-danger-soft);color:var(--vg-color-danger);}
+.ds-chip.is-warning{background:var(--vg-color-warning-soft);color:var(--vg-color-warning);}
+.ds-chip.is-success{color:var(--vg-color-success);}
+.ds-last{grid-column:1;grid-row:4;margin-top:6px;font-size:12px;line-height:1.6;color:var(--vg-color-text-muted);}
+
+.ds-size,.ds-close{min-width:44px;min-height:44px;border:0;background:transparent;cursor:pointer;
+  font-family:inherit;color:var(--vg-color-primary);font-size:13px;font-weight:600;border-radius:12px;}
+.ds-close{font-size:24px;line-height:1;color:var(--vg-color-text-muted);}
+.ds-size:focus-visible,.ds-close:focus-visible,.ds-act:focus-visible,.ds-more:focus-visible{
+  outline:2px solid var(--vg-color-primary);outline-offset:2px;}
+
+.ds-sr{position:absolute !important;width:1px !important;height:1px !important;min-width:0 !important;min-height:0 !important;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;}
+
+/* بدنه: در compact کاملاً پنهان (visibility) و قفل؛ در expanded قابل اسکرول */
+.ds-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  padding:4px 16px calc(var(--ds-foot-h,0px) + 14px);box-sizing:border-box;opacity:1;visibility:visible;touch-action:pan-y;
+  transition:opacity 200ms ease,visibility 200ms;}
+.ds-sheet[data-detent="compact"] .ds-body{opacity:0;visibility:hidden;overflow:hidden;touch-action:none;}
+.ds-more{display:block;width:100%;min-height:44px;margin-top:6px;border:0;background:transparent;cursor:pointer;
+  font-family:inherit;font-size:13px;font-weight:600;color:var(--vg-color-primary);}
+
+.ds-actions{position:absolute;left:var(--ds-side);right:var(--ds-side);bottom:var(--ds-gap-b);z-index:2;touch-action:none;transform:translate3d(0,100%,0);opacity:0;visibility:hidden;pointer-events:none;transition:transform 320ms cubic-bezier(.32,.72,0,1),opacity 200ms ease,visibility 0s linear 320ms;display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;
+  padding:10px 16px calc(10px + var(--ds-p) * env(safe-area-inset-bottom,0px));box-sizing:border-box;
+  background:none;}
+.ds-actions::before{content:"";position:absolute;inset-inline:0;top:-18px;height:18px;pointer-events:none;
+  background:linear-gradient(to top,var(--vg-glass-tint),transparent);opacity:var(--ds-p);}
+.ds-act{min-height:44px;padding-inline:6px;font-size:13px;white-space:normal;}
+.ds-act.secondary{background:var(--vg-color-surface);color:var(--vg-color-text);
+  border:1px solid var(--vg-color-divider);}
+
+.ds-body .bp-qv-alert{margin-top:4px;}
+.ds-body .bp-qv-alert,.ds-body .bp-qv-timing.is-due,.ds-body .bp-qv-action-hint{position:relative;border-inline-start:0;padding-inline-start:24px;}
+.ds-body .bp-qv-alert::before,.ds-body .bp-qv-timing.is-due::before,.ds-body .bp-qv-action-hint::before{content:"";position:absolute;inset-inline-start:10px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--vg-color-primary);}
+.ds-body .bp-qv-alert.is-danger::before{background:var(--vg-color-danger);}
+.ds-body .bp-qv-alert.is-warning::before{background:var(--vg-color-warning);}
+.ds-body .bp-qv-item.is-check.is-deferred::before{background:var(--vg-color-neutral);}
+/* آیتم «قبل از پیشنهاد»: نقطه ستون اول گرید؛ مرکزش = نیمه‌ی خط اول عنوان (بدون top ثابت) */
+.ds-body .bp-qv-item.is-check{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:start;border-inline-start:0;padding-inline-start:11px;--ds-name-lh:calc(13px * 1.5);}
+.ds-body .bp-qv-item.is-check::before{content:"";position:static;grid-column:1;grid-row:1;align-self:start;width:7px;height:7px;border-radius:50%;background:var(--vg-color-warning);margin-top:calc(var(--ds-name-lh) / 2 - 3.5px);}
+.ds-body .bp-qv-item.is-check .bp-qv-item-name{grid-column:2;grid-row:1;min-width:0;}
+.ds-body .bp-qv-item.is-check .bp-qv-item-sub{grid-column:2;grid-row:2;}
+/* بنر «موعد احتمالی»: پدینگ و line-height بیشتر، نقطه وسط‌چین با متن */
+.ds-body .bp-qv-timing.is-due{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center;padding:12px 14px;line-height:1.8;}
+.ds-body .bp-qv-timing.is-due::before{content:"";position:static;width:7px;height:7px;border-radius:50%;background:var(--vg-color-primary);margin-top:0;}
+.ds-body .bp-qv-story{margin-top:12px;}
+
+@media (max-width:380px){
+  .ds-actions{grid-template-columns:1fr 1fr 1fr;gap:6px;}
+  .ds-act{font-size:12px;}
+  .ds-balance{font-size:22px;}
+}
+@media (prefers-reduced-motion:reduce){
+  .ds-sheet.is-animating,.ds-body,.ds-actions,.ds-root.is-shown .ds-actions,.ds-scrim{transition:none;}
+}
+
+/* ===== فاکتور (فقط inv-sheet-v2 و انتخاب کالا) ===== */
+.inv-sheet-v2 .prod-drop-ico,.inv-picker-layer .prod-drop-ico{display:none;}
+.inv-sheet-v2 .prod-drop-hint,.inv-picker-layer .prod-drop-hint{color:var(--vg-color-text-muted);}
+
+/* ===== ثبت ویزیت (فقط .visit-card) ===== */
+/* B1: دکمه‌ها بدون خط‌چین؛ «ادامه و ثبت نتیجه» توپر، «افزودن محصول دیگر» ثانویه (tinted) */
+.visit-card .vp-add{border:0;border-style:none;}
+.visit-card .vp-add[data-vp-outcome]{background:var(--vg-color-primary);color:#fff;}
+.visit-card .vp-add[data-vp-add]{background:var(--vg-color-primary-soft);color:var(--vg-color-primary);}
+/* B2: گزینه‌ی انتخاب‌نشده سفید با متن و حاشیه‌ی خوانا (انتخاب‌شده همان آبی توپر قبلی است) */
+.visit-card .chip-opt:not(.selected){background:var(--vg-color-surface);border:1.5px solid var(--vg-color-divider);color:var(--vg-color-text);}
+/* B4: کارت ثبت‌شده سفید با نشانه‌ی تکمیل */
+.visit-card .vp-row.is-done .vp-row-main{background:var(--vg-color-surface);}
+.visit-card .vp-row.is-done .vp-row-name::before{content:"✓";color:var(--vg-color-success);font-weight:600;margin-inline-end:6px;}
+/* B5: نشانه‌ی شورون در کارت‌های «محصولات این مشتری» */
+.visit-card .vp-row-main{position:relative;padding-inline-end:34px;}
+.visit-card .vp-row-main::after{content:"›";position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);font-size:18px;line-height:1;color:var(--vg-color-text-muted);pointer-events:none;}
+/* B7: چیپ‌های تاریخ ویزیت بعدی: شبکه‌ی منظم و هم‌اندازه (تاریخ دلخواه هم‌ردیف) */
+.visit-card .chip-wrap:has([data-next-days]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.visit-card .chip-wrap:has([data-next-days]) .chip-opt{width:100%;min-width:0;justify-content:center;white-space:nowrap;}
+/* B8: خط اطلاعات تماس و متن ثانویه خواناتر */
+.visit-card #form-customer-meta,
+.visit-card .vp-sub,
+.visit-card .vp-row-meta{color:var(--vg-color-text-secondary);}
+
+/* ===== ثبت ویزیت: هدر شیشه‌ای شناور (همان .hdr-btn و --header-progress صفحات) ===== */
+.sheet.form-sheet:has(.visit-hdr){padding-top:0;}
+.sheet.form-sheet .visit-hdr{position:sticky;top:0;z-index:6;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;column-gap:8px;margin:0 -16px;padding:14px 12px 8px;box-sizing:border-box;}
+/* محو شدن متن زیر کپسول‌ها: همان blur + mask صفحات، بدون پس‌زمینه‌ی قابل‌دیدن */
+.sheet.form-sheet .visit-hdr::before{content:"";position:absolute;top:0;bottom:-18px;left:0;right:0;z-index:-1;pointer-events:none;background:transparent;backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%);-webkit-mask-image:linear-gradient(to bottom,black 60%,transparent);mask-image:linear-gradient(to bottom,black 60%,transparent);}
+.sheet.form-sheet .visit-hdr>.sheet-handle{grid-column:1 / -1;justify-self:center;margin:0 auto 4px;}
+.sheet.form-sheet .visit-hdr .hdr-btn{position:relative;top:auto;inset-inline-start:auto;inset-inline-end:auto;width:44px;height:44px;min-width:44px;min-height:44px;}
+.sheet.form-sheet .visit-hdr .visit-hdr-back{grid-column:1;justify-self:start;}
+.sheet.form-sheet .visit-hdr .visit-hdr-back svg{display:block;width:22px;height:22px;}
+.sheet.form-sheet .visit-hdr .close-x{grid-column:3;justify-self:end;position:relative;top:auto;inset-inline-end:auto;}
+.sheet.form-sheet .visit-hdr-title{grid-column:2;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;}
+.sheet.form-sheet .visit-hdr-kicker{margin:0;font-size:12px;font-weight:500;line-height:1.3;color:var(--vg-color-text-muted);opacity:calc(1 - var(--header-progress,0));}
+.sheet.form-sheet .visit-hdr-name{max-width:100%;font-size:15px;font-weight:600;line-height:1.35;color:var(--vg-color-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sheet.form-sheet .visit-hdr-name:empty{display:none;}
+.sheet.form-sheet .visit-back-marker{display:none;}
+
+
+
+/* Detent gesture ownership: JS arbitrates vertical sheet drags vs. body scrolling. */
+.ds-sheet{touch-action:pan-x;overscroll-behavior:none;}
+.ds-sheet .ds-body,.ds-sheet .ds-head,.ds-sheet .ds-handle-zone{touch-action:pan-x;overscroll-behavior:none;}
