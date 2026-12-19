@@ -1789,7 +1789,129 @@
 
   /* Central quick view for the Customers list. Presentation-only: it reuses
      the frozen Priority/Watch/Balance outputs and existing action APIs. */
+  /* v186: Quick View as a non-modal DetentSheet (compact / expanded).
+     QV_DETENT_ENABLED = false returns to the centred modal below, unchanged. */
+  var QV_DETENT_ENABLED = true;
+
+  function openCustomerQuickViewDetent(cid) {
+    var ctx = typeof createComputationContext === 'function'
+      ? createComputationContext({ data: data })
+      : { aggregatePairMapCache: Object.create(null) };
+    var priority = null;
+    try { priority = typeof calculateCustomerPriority === 'function' ? calculateCustomerPriority(cid, { ctx: ctx }) : null; } catch (e) { priority = null; }
+    var pre = collectVisitSummaryInputs(cid, ctx);
+    if (!pre) return;
+    var c = pre.customer;
+    var summary = buildCustomerVisitSummary(cid, ctx, pre);
+    var totals = customerTotals(cid, ctx) || { balance: 0 };
+    var story = priority && priority.customerStory && priority.customerStory.summary ? priority.customerStory.summary : '';
+    var relation = customerRelationshipPresentation(customerRelationshipHealth(cid, ctx));
+
+    // Recommended action: same source as the modal version.
+    var recommendedAction = null;
+    try {
+      if (typeof calculateCustomerAction === 'function') {
+        var qa = calculateCustomerAction(cid, priority, { ctx: ctx });
+        recommendedAction = (qa && qa.actionType !== 'no_action' && qa.action) ? qa : null;
+      }
+    } catch (eAct) { recommendedAction = null; }
+    var recMatchesVisit = !!(recommendedAction && (recommendedAction.actionType === 'visit' || recommendedAction.actionType === 'follow_up'));
+    var recMatchesPayment = !!(recommendedAction && recommendedAction.actionType === 'payment_followup');
+
+    var relTone = /radar-rel-red/.test(relation.cls || '') ? 'danger'
+                : /radar-rel-yellow/.test(relation.cls || '') ? 'warning'
+                : /radar-rel-green/.test(relation.cls || '') ? 'success' : 'neutral';
+    // Chip = relationship status: the same wording and colour as the list row and the detail page.
+    var riskLabel = relation.label || '';
+    var riskTone = relTone;
+
+    // Compact: name, debt (red + «تومان» when owed), risk chip, last purchase (relative day shown once).
+    var debt = totals.balance || 0;
+    // The relationship chip sits beside the balance label (right column, under the amount), not in the left column.
+    var chipHtml = riskLabel ? '<span class="ds-chip is-' + esc(riskTone) + '">' + esc(riskLabel) + '</span>' : '';
+    var balanceHtml = debt > 0
+      ? '<div class="ds-balance is-debt">' + toman(debt) + '<small>تومان</small></div><div class="ds-balance-foot"><span class="ds-balance-label">بدهکار</span></div>'
+      : (debt < 0
+          ? '<div class="ds-balance">' + toman(Math.abs(debt)) + '<small>تومان</small></div><div class="ds-balance-foot"><span class="ds-balance-label">بستانکار</span></div>'
+          : '<div class="ds-balance-foot"><span class="ds-balance-label">تسویه شده</span></div>');
+    var P = global.BagheriPresent || {};
+    var lp = summary.lastPurchase;
+    var rel = lp && typeof P.relDays === 'function' ? P.relDays(lp.date) : '';
+    var lastHtml = lp
+      ? '<div class="ds-last">آخرین خرید: ' + (rel ? esc(rel) + ' · ' : '') + toman(lp.amount) + ' تومان</div>'
+      : '';
+    var metaTxt = [c.ownerName, c.phone].filter(Boolean).join(' · ');
+  var telDigits = c.phone ? faToEnDigits(String(c.phone)).replace(/[^0-9+]/g, '') : '';
+  var callIco = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>';
+    var headerHtml =
+      '<h2 class="ds-title" data-ds-title tabindex="-1">' + esc(c.name || 'مشتری') + '</h2>' +
+      ((metaTxt || telDigits) ? '<div class="ds-meta-row">' +
+        (metaTxt ? '<div class="ds-meta">' +
+          (c.ownerName ? '<span class="ds-owner">' + esc(c.ownerName) + '</span>' : '') +
+          (c.ownerName && c.phone ? ' · ' : '') +
+          (c.phone ? '<bdi class="ds-phone" dir="ltr">' + esc(c.phone) + '</bdi>' : '') + '</div>' : '') +
+        (telDigits ? '<a class="ds-call" href="tel:' + telDigits + '" aria-label="تماس با ' + esc(c.name || 'مشتری') + '">' + callIco + '</a>' : '') +
+        '</div>' : '') +
+      '<div class="ds-status-row"><div class="ds-balance-block">' + balanceHtml + '</div>' + chipHtml + '</div>' +
+      lastHtml;
+
+    // Expanded: alerts, purchase details (no repeated relative day), products, status summary, detail link.
+    var alertHtml = summary.priorityAlert
+      ? '<div class="bp-qv-alert is-' + esc(summary.priorityAlert.level) + '" role="alert">' + esc(summary.priorityAlert.text) + '</div>'
+      : '';
+    var purchaseDetail = (lp || summary.purchaseTiming)
+      ? '<section class="bp-qv-group"><div class="bp-qv-section-label">جزئیات آخرین خرید</div>' +
+          (lp ? '<div class="bp-qv-sub"><bdi>' + esc(faDate(lp.date)) + '</bdi>' + (lp.invoiceNumber ? ' · فاکتور ' + esc(lp.invoiceNumber) : '') + '</div>' : '') +
+          (summary.purchaseTiming ? '<div class="bp-qv-timing is-' + esc(summary.purchaseTiming.state) + '">' + esc(summary.purchaseTiming.text) + '</div>' : '') +
+        '</section>'
+      : '';
+    var recommendedHintHtml = (recommendedAction && QV_HINT_HIDDEN_ACTION_TYPES.indexOf(recommendedAction.actionType) < 0)
+      ? '<div class="bp-qv-action-hint"><span class="bp-qv-action-hint-label">پیشنهاد</span> ' + esc(recommendedAction.action) + '</div>'
+      : '';
+    var bodyHtml =
+      alertHtml +
+      purchaseDetail +
+      qvProductsHtml(summary) +
+      (story ? '<div class="bp-qv-story"><div class="bp-qv-section-label">خلاصه وضعیت</div><div class="bp-qv-story-text">' + esc(story) + '</div></div>' : '') +
+      recommendedHintHtml +
+      '<button type="button" class="ds-more" data-ds-action="details">جزئیات بیشتر ›</button>';
+
+    // Action bar: same primary-button rule as the modal version.
+    var actions = [
+      { key: 'visit',   label: 'ثبت ویزیت',  primary: recMatchesVisit || !recMatchesPayment },
+      { key: 'invoice', label: 'ثبت فاکتور', primary: false },
+      { key: 'payment', label: 'ثبت پرداخت', primary: recMatchesPayment }
+    ];
+
+    function onAction(key) {
+      if (typeof DetentSheet !== 'undefined') DetentSheet.close('action');
+      setTimeout(function () {
+        if (key === 'visit' && typeof openAddVisit === 'function') openAddVisit(cid);
+        else if (key === 'invoice' && typeof openAddInvoice === 'function') openAddInvoice(cid);
+        else if (key === 'payment' && typeof openAddTransaction === 'function') openAddTransaction(cid);
+        else if (key === 'details' && typeof AppRouter !== 'undefined' && AppRouter.navigate) AppRouter.navigate('/customer', { id: cid });
+      }, (typeof DetentSheet !== 'undefined' && DetentSheet.CLOSE_MS) || 320);
+    }
+
+    // A modal from another flow must not stay under the sheet (same as the modal version did).
+    var modalRoot = document.getElementById('modalRoot');
+    if (modalRoot && modalRoot.innerHTML) {
+      modalRoot.innerHTML = '';
+      try { document.body.classList.remove('modal-open'); } catch (_e) {}
+    }
+
+    DetentSheet.open({
+      headerHtml: headerHtml,
+      bodyHtml: bodyHtml,
+      actions: actions,
+      onAction: onAction,
+      detent: 'compact'
+    });
+  }
+
   function openCustomerQuickView(cid) {
+    // v186: non-modal DetentSheet when enabled and loaded; otherwise the modal below.
+    if (QV_DETENT_ENABLED && typeof global.DetentSheet === 'object' && global.DetentSheet) { openCustomerQuickViewDetent(cid); return; }
     var ctx = typeof createComputationContext === 'function'
       ? createComputationContext({ data: data })
       : { aggregatePairMapCache: Object.create(null) };
@@ -2128,6 +2250,7 @@
         '<p class="cs-hint"></p>' +
         '<ul class="cs-results" role="list"></ul>' +
       '</div>';
+    if(window.DetentSheet && DetentSheet.isOpen && DetentSheet.isOpen()) DetentSheet.close('layer');
     document.body.appendChild(o);
     historySearchState.overlay = o;
     document.body.classList.add('cs-search-open');
