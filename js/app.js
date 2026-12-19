@@ -99,14 +99,14 @@ function invoiceDocHtml(inv, cust, forPrint){
         <tbody>${itemRows}</tbody>
       </table>
       <table class="inv-totals">
-        <tr><td>جمع جزء</td><td>${toman(subtotal)} تومان</td></tr>
+        <tr><td>جمع جزء</td><td>${toman(subtotal)} ت</td></tr>
         ${discount>0?(inv.discountType==='percent'
-          ?`<tr><td>تخفیف (${toman(discount)}٪)</td><td>${toman(discountAmount)} تومان</td></tr>`
-          :`<tr><td>تخفیف کلی فاکتور</td><td>${toman(discount)} تومان</td></tr>`):''}
-        <tr class="inv-final"><td>مبلغ قابل پرداخت</td><td>${toman(inv.total)} تومان</td></tr>
-        ${hasPrev?`<tr><td>مانده حساب قبل از فاکتور</td><td>${toman(Math.abs(inv.prevBalance))} تومان (${balanceStatusWord(inv.prevBalance)})</td></tr>`:''}
-        ${paidAmount>0?`<tr><td>پرداختی همراه این فاکتور</td><td>${toman(paidAmount)} تومان</td></tr>`:''}
-        ${(hasPrev||hasFinal)?`<tr class="inv-final"><td>مانده حساب بعد از فاکتور</td><td>${toman(Math.abs(inv.newBalance))} تومان (${balanceStatusWord(inv.newBalance)})</td></tr>`:''}
+          ?`<tr><td>تخفیف (${toman(discount)}٪)</td><td>${toman(discountAmount)} ت</td></tr>`
+          :`<tr><td>تخفیف کلی فاکتور</td><td>${toman(discount)} ت</td></tr>`):''}
+        <tr class="inv-final"><td>مبلغ قابل پرداخت</td><td>${toman(inv.total)} ت</td></tr>
+        ${hasPrev?`<tr><td>مانده حساب قبل از فاکتور</td><td>${toman(Math.abs(inv.prevBalance))} ت (${balanceStatusWord(inv.prevBalance)})</td></tr>`:''}
+        ${paidAmount>0?`<tr><td>پرداختی همراه این فاکتور</td><td>${toman(paidAmount)} ت</td></tr>`:''}
+        ${(hasPrev||hasFinal)?`<tr class="inv-final"><td>مانده حساب بعد از فاکتور</td><td>${toman(Math.abs(inv.newBalance))} ت (${balanceStatusWord(inv.newBalance)})</td></tr>`:''}
       </table>
       <div style="margin-top:14px;font-size:.82rem;line-height:1.7;text-align:right;">
         <div>بانک صادرات / بهزاد باقری</div>
@@ -299,7 +299,7 @@ function statementDocHtml(c, forPrint){
         <tbody>${rowsHtml || `<tr><td colspan="5" style="text-align:center;">تراکنشی ثبت نشده</td></tr>`}</tbody>
       </table>
       <table class="inv-totals">
-        <tr class="inv-final"><td>مانده نهایی (${balanceStatusWord(finalBalance)})</td><td>${toman(Math.abs(finalBalance))} تومان</td></tr>
+        <tr class="inv-final"><td>مانده نهایی (${balanceStatusWord(finalBalance)})</td><td>${toman(Math.abs(finalBalance))} ت</td></tr>
       </table>
       ${forPrint?`
       <div class="inv-signatures">
@@ -923,16 +923,26 @@ function formCustomerOptionsHtml(selectedId){
 function formCustomerSectionHtml(cid, formType){
   const customer=(data.customers||[]).find(c=>c && c.id===cid) || null;
   const isInvoice = formType==='invoice';
+  if(isInvoice){
+    const phone = customer && customer.phone ? String(customer.phone).trim() : '';
+    const phoneHref = phone.replace(/[^\d+]/g,'');
+    return `<section class="form-customer-picker inv-customer-picker" data-form-customer="invoice">
+      <div class="inv-customer-card${customer?' is-selected':''}">
+        <div class="inv-customer-name-row">
+          <span class="inv-customer-selected-name inv-customer-name">${customer?esc(customer.name||'—'):'انتخاب مشتری…'}</span>
+          <span class="inv-customer-change-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m15 18-6-6 6-6"/></svg></span>
+          <select id="form-customer-select" class="inv-customer-native-select" aria-label="${customer?'تغییر مشتری':'انتخاب مشتری'}"><option value="">انتخاب مشتری…</option>${formCustomerOptionsHtml(cid)}</select>
+        </div>
+        ${phone ? `<div class="inv-customer-phone-row"><a class="inv-customer-phone" href="tel:${esc(phoneHref)}" dir="ltr">${esc(phone)}</a></div>` : ''}
+      </div>
+    </section>`;
+  }
   const metaText = customer ? esc([customer.ownerName,customer.phone,customer.region].filter(Boolean).join(' · ')) : '';
-  const metaHidden = (isInvoice || !metaText) ? ' hidden' : '';
-  const customerLabel = isInvoice ? '' : '<label for="form-customer-select">مشتری</label>';
-  const helperText = isInvoice ? (customer ? '' : 'مشتری را انتخاب کنید') : metaText;
-  const helperHidden = isInvoice && customer ? ' hidden' : metaHidden;
   return `<section class="form-customer-picker" data-form-customer="${esc(formType)}">
-    <div class="field${isInvoice ? ' inv-customer-picker-field' : ''}">${customerLabel}
-      <select id="form-customer-select" aria-label="مشتری"${isInvoice ? ' aria-describedby="form-customer-meta"' : ''}><option value="">انتخاب مشتری…</option>${formCustomerOptionsHtml(cid)}</select>
+    <div class="field"><label for="form-customer-select">مشتری</label>
+      <select id="form-customer-select" aria-label="مشتری"><option value="">انتخاب مشتری…</option>${formCustomerOptionsHtml(cid)}</select>
     </div>
-    <div class="sub${isInvoice ? ' inv-customer-helper' : ''}" id="form-customer-meta"${helperHidden}>${helperText}</div>
+    <div class="sub" id="form-customer-meta"${metaText?'':' hidden'}>${metaText}</div>
   </section>`;
 }
 // Render the selected-customer form inside the sheet captured when the
@@ -1002,7 +1012,7 @@ function openCustomerFirstForm(formType, opts){
       <div class="inv-header"><button type="button" class="inv-header-btn" id="inv-cancel">انصراف</button><div class="inv-header-title"><span class="inv-header-title-main">فاکتور جدید</span><span class="inv-header-title-sub">پیش‌نویس</span></div><button type="button" class="btn inv-header-save" disabled>ثبت</button></div>
       <div class="inv-body"><div class="inv-total-chip" aria-disabled="true"><span class="inv-total-chip-label">جمع این فاکتور</span><strong class="inv-total-chip-value">—</strong></div>
       <div class="inv-section inv-customer-section"><h2 class="inv-section-title">مشخصات مشتری</h2>${formCustomerSectionHtml('',formType)}</div>
-      <div class="inv-section inv-items-section" aria-disabled="true"><div class="inv-items-card-head"><span class="inv-items-card-label">اقلام فاکتور</span></div><div class="inv-items-card"><div class="inv-items"><div class="empty">پس از انتخاب مشتری، اقلام فاکتور فعال می‌شوند.</div></div><button type="button" class="inv-add-line" disabled>+ افزودن قلم جدید</button></div></div>
+      <div class="inv-section inv-items-section" aria-disabled="true"><div class="inv-items-card-head"><span class="inv-items-card-label">اقلام فاکتور</span></div><div class="inv-items-card"><div class="inv-items"><div class="empty">پس از انتخاب مشتری، اقلام فاکتور فعال می‌شوند.</div></div><button type="button" class="inv-add-line" disabled>+ افزودن کالا</button></div></div>
       <div class="inv-section inv-details-section" aria-disabled="true"><h2 class="inv-section-title">مشخصات فاکتور</h2><div class="empty">اطلاعات فاکتور پس از انتخاب مشتری نمایش داده می‌شود.</div></div></div></div>`;
   } else if(formType==='payment'){
     formBody=`<h3>ثبت تراکنش</h3>${formCustomerSectionHtml('',formType)}<div class="q-block" aria-disabled="true"><div class="q-title">روش پرداخت</div><div class="chip-wrap">${TX_METHOD_CHIPS.map(o=>`<button type="button" class="chip-opt" disabled>${esc(o.label)}</button>`).join('')}</div></div><fieldset disabled><div class="field"><label>تاریخ</label>${shamsiDateInputHTML('f-date',todayISO())}</div><div class="field"><label>مبلغ (تومان)</label><input type="text" inputmode="decimal" placeholder="پس از انتخاب مشتری"></div><div class="field"><label>توضیح (اختیاری)</label><input placeholder=""></div></fieldset><div class="empty">پس از انتخاب مشتری، روش پرداخت و جزئیات دریافت فعال می‌شوند.</div>`;
@@ -1025,8 +1035,13 @@ function openCustomerFirstForm(formType, opts){
     if(overlay) overlay.style.zIndex='80';
     const genericClose=document.getElementById('closeX');
     if(genericClose) genericClose.style.display='none';
+  }
+  // Cancel works before a customer is chosen. Nothing has been entered yet (every field is
+  // disabled), so there is nothing to protect: close directly. This was previously bound
+  // only inside the non-invoice branch, so invoice cancel did nothing until a customer was picked.
+  if(presentedSheet){
     const cancel=document.getElementById('inv-cancel');
-    if(cancel) cancel.addEventListener('click',async()=>{ if(await window.__requestAppExit('invoice-cancel')) closeModal(); });
+    if(cancel) cancel.addEventListener('click',()=>{ closeModal(); });
   }
   const select=document.getElementById('form-customer-select');
   if(select){
@@ -2201,7 +2216,10 @@ function openAddVisit(cid, opts){
   }
 
   const visitFormHtml =
-    '<h3>ثبت ویزیت</h3>' +
+    '<header class="visit-hdr" data-visit-hdr>' +
+      '<button type="button" class="hdr-btn visit-hdr-back" data-visit-hdr-back aria-label="بازگشت" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>' +
+      '<div class="visit-hdr-title"><h3 class="visit-hdr-kicker">ثبت ویزیت</h3><span class="visit-hdr-name" data-visit-name></span></div>' +
+    '</header>' +
     formCustomerSectionHtml(cid,'visit') +
     visitPreHtml +
     '<div style="display:flex;gap:8px;">' +
@@ -2225,7 +2243,7 @@ function openAddVisit(cid, opts){
   else { const s=openSheet(visitFormHtml,{dirtyCheck:true}); if(s) s.classList.add('form-sheet'); }
 
   const state = {
-    kind: null,
+    kind: 'normal',
     result: null,
     offeredProducts: [],
     pendingProductId: null,
@@ -2436,7 +2454,7 @@ function openAddVisit(cid, opts){
     '</span>';
   }
   function footerBack(target){
-    return '<div class="vp-footer"><button type="button" class="vp-back visit-stage-back" data-back-step="' + esc(target) + '">بازگشت</button></div>';
+    return '<i class="visit-back-marker" data-back-step="' + esc(target) + '" hidden></i>';
   }
   function shownProductIds(){
     const shown = {};
@@ -2453,7 +2471,7 @@ function openAddVisit(cid, opts){
     const cur = state.pendingProductId ? currentOffer(state.pendingProductId) : null;
 
     if (step === 'kind') {
-      html = '<div class="visit-card visit-card-enter" data-visit-step="kind"><div class="q-title">نوع ویزیت</div><div class="chip-wrap">' + KIND_CHIPS.map(function (o) { return chipBtn('kind', o.value, o.label); }).join('') + '</div></div>';
+      html = '<div class="visit-card visit-card-enter" data-visit-step="kind"><div class="q-title">نوع ویزیت</div><div class="chip-wrap">' + KIND_CHIPS.map(function (o) { return chipBtn('kind', o.value, o.label, state.kind === o.value); }).join('') + '</div></div>';
     } else if (step === 'outcome') {
       const accepted = (state.offeredProducts || []).some(function (op) { return op && op.reaction === 'accepted'; });
       const noProducts = !(state.offeredProducts || []).length;
@@ -2544,14 +2562,43 @@ function openAddVisit(cid, opts){
     if (sheetEl) sheetEl.dataset.dirty = '1';
   }
 
+  function setupVisitHeader(){
+    const vSheet = stage ? stage.closest('.sheet') : null;
+    if (!vSheet) return;
+    const hdr = vSheet.querySelector('[data-visit-hdr]');
+    if (!hdr || hdr.dataset.wired) return;
+    hdr.dataset.wired = '1';
+    const handle = vSheet.querySelector(':scope > .sheet-handle');
+    const closeX = vSheet.querySelector(':scope > #closeX');
+    if (handle) hdr.insertBefore(handle, hdr.firstChild);
+    if (closeX) { closeX.classList.add('hdr-btn'); hdr.appendChild(closeX); }
+    const backBtn = hdr.querySelector('[data-visit-hdr-back]');
+    if (backBtn) backBtn.addEventListener('click', function () {
+      if (state.backStep) { state.step = state.backStep; renderStage(); }
+    });
+    const nameEl = hdr.querySelector('[data-visit-name]');
+    const syncName = function (id) {
+      const c = (data.customers || []).find(function (x) { return x && x.id === id; });
+      if (nameEl) nameEl.textContent = c ? (c.name || '') : '';
+    };
+    syncName(cid);
+    const sel = vSheet.querySelector('#form-customer-select');
+    if (sel) sel.addEventListener('change', function () { syncName(sel.value); });
+    const onScroll = function () {
+      const p = Math.min(1, Math.max(0, vSheet.scrollTop / 48));
+      hdr.style.setProperty('--header-progress', p.toFixed(3));
+    };
+    vSheet.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  }
+
   function bindStageChips(){
     if (!stage) return;
-    stage.querySelectorAll('.visit-stage-back').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const next = btn.getAttribute('data-back-step');
-        if (next) { state.step = next; renderStage(); }
-      });
-    });
+    const backMarker = stage.querySelector('[data-back-step]');
+    state.backStep = backMarker ? backMarker.getAttribute('data-back-step') : null;
+    const vSheet = stage.closest('.sheet');
+    const hBack = vSheet ? vSheet.querySelector('[data-visit-hdr-back]') : null;
+    if (hBack) hBack.hidden = !state.backStep;
     stage.querySelectorAll('[data-vp-open]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         markDirty(btn);
@@ -2824,6 +2871,7 @@ function openAddVisit(cid, opts){
   });
 
   renderStage();
+  setupVisitHeader();
 }
 
 function openCustomerDetail(cid){
@@ -3207,11 +3255,9 @@ function openInvoiceForm(cid, editInv, opts){
   let prodDropOpenRow = null;
   let prodDropOpening = false;
   // Stage 3 — which row (if any) is currently expanded to its active/edit
-  // view. Populated rows render collapsed by default; an empty row (still
-  // awaiting a product) is always shown in its active form regardless of
-  // this value, since it has no collapsed summary to fall back to.
-  let activeRowIndex = rows.findIndex(r=>!r.productId);
-  if(activeRowIndex < 0) activeRowIndex = null;
+  // view. Populated rows render collapsed by default; an empty staging row
+  // remains visually hidden while the separate product picker is presented.
+  let activeRowIndex = null;
   // Invoice date and optional due date are kept in this form closure so renderSheet() cannot reset user selections.
   let invoiceDateStr = editInv ? editInv.date : todayISO();
   let invoiceDueEnabled = !!(editInv && editInv.dueDate);
@@ -3278,23 +3324,28 @@ function openInvoiceForm(cid, editInv, opts){
       const rowLastAny = prod ? lastSaleAnyCustomer(prod.id) : null;
       const rowLastCustomer = prod ? lastSaleToCustomer(prod.id) : null;
       const rowIntelText = prod ? productIntelLine(prod.id) : '';
-      const priceDisp = (typeof formatLiveAmount==='function' && r.price) ? formatLiveAmount(String(r.price)) : (r.price||'');
+      const priceDisp = (typeof formatLiveAmount==='function' && r.price) ? formatLiveAmount(enToFaDigits(String(r.price))) : enToFaDigits(String(r.price||''));
       const label = prod ? esc(prod.name) : '';
       const lineAmt = (r.qty||0) * (r.price||0);
       let activeHtml = `
         <div class="inv-line-main">
           <input type="text" class="row-product-search inv-line-name" data-row="${idx}" placeholder="انتخاب کالا..." autocomplete="off" readonly value="${label}" inputmode="none" aria-label="${prod?'تغییر کالا':'انتخاب کالا'}">
-          ${rows.length>1?`<button type="button" class="inv-line-del row-del" data-row="${idx}" title="حذف این قلم" aria-label="حذف این قلم">×</button>`:''}
+           <span class="inv-line-head-amount" style="display:${prod?'':'none'}">${toman(lineAmt)} ت</span>
+          ${rows.length>1?`<button type="button" class="inv-line-del row-del" data-row="${idx}" title="حذف این قلم" aria-label="حذف این قلم"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`:''}
           <span class="inv-line-chevron" data-row="${idx}" aria-hidden="true" style="display:${prod?'none':''}">›</span>
           <div class="prod-drop" data-row="${idx}" hidden></div>
         </div>
         <div class="inv-line-sub" data-row="${idx}" style="display:${prod?'flex':'none'}">
-          <span class="inv-line-qtyrate">
-            <span class="inv-qty-stepper"><button type="button" class="inv-qty-step" data-row="${idx}" data-step="1" aria-label="اضافه کردن تعداد">+</button><input type="text" inputmode="decimal" data-row="${idx}" class="row-qty inv-mini-input" aria-label="تعداد" value="${enToFaDigits(fmtQtyDisplay(r.qty||0))}"><button type="button" class="inv-qty-step" data-row="${idx}" data-step="-1" aria-label="کم کردن تعداد">−</button></span>
-            <span class="inv-line-x">×</span>
-            <input type="text" inputmode="decimal" data-row="${idx}" class="row-price inv-mini-input inv-mini-input-price" aria-label="قیمت واحد" value="${esc(String(priceDisp))}">
-            <span class="inv-line-unit">ت</span>
-          </span>
+          <div class="inv-line-qtyrate inv-line-fields">
+            <div class="inv-line-field">
+              <span class="inv-line-field-label">تعداد</span>
+              <span class="inv-qty-stepper"><button type="button" class="inv-qty-step" data-row="${idx}" data-step="1" aria-label="اضافه کردن تعداد">+</button><input type="text" inputmode="decimal" data-row="${idx}" class="row-qty inv-mini-input" aria-label="تعداد" value="${enToFaDigits(fmtQtyDisplay(r.qty||0))}"><button type="button" class="inv-qty-step" data-row="${idx}" data-step="-1" aria-label="کم کردن تعداد">−</button></span>
+            </div>
+            <div class="inv-line-field">
+              <span class="inv-line-field-label">قیمت واحد</span>
+              <span class="inv-price-box"><input type="text" inputmode="decimal" data-row="${idx}" class="row-price inv-mini-input inv-mini-input-price" aria-label="قیمت واحد" value="${esc(String(priceDisp))}"><span class="inv-line-unit">ت</span></span>
+            </div>
+          </div>
         </div>
         <div class="inv-line-avg-cost${prod && (r.price||0) < rowFifo?' is-below':''}" data-row="${idx}" style="display:${prod?'block':'none'}">${prod?`میانگین خرید: ${toman(rowFifo)} ت`:''}</div>
         <div class="inv-line-intel" data-row="${idx}"${rowIntelText?'':' hidden'}>${esc(rowIntelText)}</div>
@@ -3303,7 +3354,7 @@ function openInvoiceForm(cid, editInv, opts){
           <div class="inv-line-market-row"><span>آخرین فروش کلی</span><strong data-market="last-any">${rowLastAny?`${toman(rowLastAny.price)} ت — ${faDate(rowLastAny.date)}`:'ثبت نشده'}</strong></div>
           <div class="inv-line-market-row"><span>آخرین فروش به این مشتری</span><strong data-market="last-customer">${rowLastCustomer?`${toman(rowLastCustomer.price)} ت — ${faDate(rowLastCustomer.date)}`:'ثبت نشده'}</strong></div>
         </details>`;
-      const isRowActive = !prod || idx === activeRowIndex;
+      const isRowActive = idx === activeRowIndex;
       return `
       <div class="inv-line${prod?'':' inv-line-empty'}${isRowActive?' is-active':''}" data-row="${idx}">
         ${prod?`<div class="inv-line-collapsed" role="button" tabindex="0" aria-label="ویرایش ${label}">
@@ -3356,6 +3407,12 @@ function openInvoiceForm(cid, editInv, opts){
     const remainCls = newBalance>0 ? 'accent-rust' : 'accent-olive';
     const totalChipEl = document.getElementById('inv-total-chip-value');
     if(totalChipEl) totalChipEl.textContent = toman(total) + ' ت';
+    const saveBtnEl = document.getElementById('save-invoice');
+    if(saveBtnEl){
+      const canSave = total > 0 && rows.some(r => r.productId && Number(r.qty) > 0);
+      saveBtnEl.disabled = !canSave;
+      saveBtnEl.setAttribute('aria-disabled', canSave ? 'false' : 'true');
+    }
     const summaryEl = document.getElementById('calc-summary');
     if(summaryEl) summaryEl.innerHTML = `
       <div class="ledger-row inv-sum-tertiary"><span class="name">مانده قبلی مشتری</span><span class="filler"></span><span class="amount">${toman(prevBalance)} ت</span></div>
@@ -3497,12 +3554,6 @@ function openInvoiceForm(cid, editInv, opts){
           <div class="inv-section inv-customer-section">
             <h2 class="inv-section-title">مشخصات مشتری</h2>
             ${formCustomerSectionHtml(cid,'invoice')}
-            ${cust ? `<div class="inv-customer-context">
-              <div class="inv-customer-info">
-                <div class="inv-customer-name">${custDisplay}</div>
-                ${cust.phone?`<div class="inv-customer-meta">${esc(cust.phone)}</div>`:''}
-              </div>
-            </div>` : ''}
           </div>
 
           <div class="inv-section inv-items-section">
@@ -3511,7 +3562,7 @@ function openInvoiceForm(cid, editInv, opts){
             </div>
             <div class="inv-items-card">
               <div id="items-wrap" class="inv-items">${itemsHtml()}</div>
-              <button type="button" class="inv-add-line" id="add-row"><span class="inv-add-line-icon" aria-hidden="true">+</span> افزودن قلم جدید</button>
+              <button type="button" class="inv-add-line" id="add-row"><span class="inv-add-line-icon" aria-hidden="true">+</span> افزودن کالا</button>
             </div>
           </div>
 
@@ -3648,9 +3699,11 @@ function openInvoiceForm(cid, editInv, opts){
             </div>
           </div>
 
-          <div class="inv-summary-section">
+          <div class="inv-section">
             <h2 class="inv-section-title">جمع‌بندی فاکتور</h2>
-            <div id="calc-summary"></div>
+            <div class="inv-summary-section">
+              <div id="calc-summary"></div>
+            </div>
           </div>
           <div class="inv-profit-summary" id="inv-profit-summary" aria-label="سود این فاکتور"></div>
         </div>
@@ -3698,7 +3751,7 @@ function openInvoiceForm(cid, editInv, opts){
     if(typeof bindNoPurchasePrompt === 'function') bindNoPurchasePrompt(cid);
 
     activateCollapsedRow = function(idx){
-      if(isNaN(idx) || idx === activeRowIndex) return;
+      if(isNaN(idx)) return;
       setActiveRow(idx);
       focusQtyForRow(idx);
     };
@@ -3746,8 +3799,11 @@ function openInvoiceForm(cid, editInv, opts){
       // taps open its product picker instead of creating another blank row.
       const emptyIdx = rows.findIndex(r=>!r.productId);
       if(emptyIdx >= 0){
-        activeRowIndex = emptyIdx;
-        openProductDrop(emptyIdx);
+        // Must go through setActiveRow(): a plain `activeRowIndex = ...` left the
+        // row without its is-active class (no re-render on this path), so the
+        // first product's collapsed row was out of sync with state.
+        setActiveRow(emptyIdx);
+        openProductDrop(activeRowIndex);
         return;
       }
       rows.push({productId:'', qty:1, price:0, discount:0});
@@ -3794,7 +3850,8 @@ function openInvoiceForm(cid, editInv, opts){
     function setActiveRow(idx){
       idx = parseInt(idx, 10);
       if(isNaN(idx) || idx < 0 || idx >= rows.length) return;
-      if(idx === activeRowIndex) return;
+      // No early return when idx === activeRowIndex: DOM classes are re-applied below,
+      // which is idempotent and keeps the DOM correct even if state and DOM ever diverge.
       if(prodDropOpenRow !== null) closeAllProductDrops();
 
       // A transient empty row is always appended by Add Item. Remove that
