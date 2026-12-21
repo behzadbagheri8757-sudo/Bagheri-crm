@@ -123,11 +123,13 @@ html[data-theme="dark"] .cs-field .cs-input{background-image:none;}
 #main.customer-detail-view .customer-visit-row-detail{font-size:12px;line-height:1.5;opacity:.85;}
 @media (max-width:419px){
 main{padding:12px 10px calc(84px + env(safe-area-inset-bottom,0px));}
+#main .dashboard-shell{margin-inline:6px;}
 main .section-title{margin-bottom:12px;}
 main>.field{margin-bottom:10px;}
 }
 @media (min-width:768px){
 main{padding:20px 20px 40px;}
+#main .dashboard-shell{margin-inline:-4px;}
 }
 @media (min-width:901px){
 .bottom-nav{display:none !important;}
@@ -223,19 +225,23 @@ html[data-theme="dark"] .watch-detail-reason .watch-detail-value{color:var(--vg-
 .bp-alert-row-text strong{font-weight:600;color:var(--vg-color-text);}
 .bp-alert-row-meta{flex:none;font-size:12px;font-weight:600;color:var(--vg-color-text-muted);white-space:nowrap;}
 .bp-alert-row-chev{flex:none;width:7px;height:7px;margin-inline-start:2px;border-left:1.6px solid var(--vg-color-text-muted);border-bottom:1.6px solid var(--vg-color-text-muted);opacity:.55;transform:rotate(45deg);}
-.bp-dashboard-snapshot{margin-bottom:22px;}
+.bp-dashboard-snapshot{margin-bottom:16px;}
 .bp-dashboard-snapshot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
 .bp-dashboard-snapshot-item{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px 11px;border:.5px solid var(--vg-color-divider);border-radius:14px;background:var(--vg-color-surface);}
-.bp-dashboard-snapshot-item span{font-size:11px;color:var(--vg-color-text-muted);}
+.bp-dashboard-snapshot-item span{font-size:11px;color:color-mix(in srgb,var(--vg-color-text) 70%,transparent);}
 .bp-dashboard-snapshot-item strong{font-size:17px;line-height:1.2;font-weight:600;color:var(--vg-color-text);white-space:nowrap;font-variant-numeric:tabular-nums;}
-.bp-dashboard-snapshot-item small{font-size:11px;color:var(--vg-color-text-muted);}
-.bp-dashboard-watch-block{margin-bottom:24px;}
+.bp-dashboard-snapshot-item small{font-size:11px;color:color-mix(in srgb,var(--vg-color-text) 70%,transparent);}
+.bp-dashboard-watch-block{margin-bottom:16px;}
 .bp-dashboard-watch-list{display:flex;flex-direction:column;gap:7px;}
 .bp-dashboard-watch-card{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px;border:.5px solid var(--vg-color-divider);border-radius:14px;background:var(--vg-color-surface);text-decoration:none;color:inherit;}
 .bp-dashboard-watch-main{display:flex;flex-direction:column;gap:3px;min-width:0;}
 .bp-dashboard-watch-title{font-size:12px;font-weight:600;color:var(--vg-color-text);}
-.bp-dashboard-watch-reason{font-size:11px;line-height:1.65;color:var(--vg-color-text-muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+.bp-dashboard-watch-reason{font-size:11px;line-height:1.65;color:color-mix(in srgb,var(--vg-color-text) 70%,transparent);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
 .bp-dashboard-watch-severity{flex:0 0 auto;font-size:11px;font-weight:600;color:var(--vg-color-text-muted);padding:3px 7px;border-radius:999px;background:var(--vg-color-surface-2,var(--vg-color-bg));}
+.bp-dashboard-watch-severity.bp-sev-critical,.bp-dashboard-watch-severity.bp-sev-high{color:#D70015;background:rgba(255,59,48,.12);}
+.bp-dashboard-watch-severity.bp-sev-high{color:#B25000;background:rgba(255,149,0,.14);}
+html[data-theme="dark"] .bp-dashboard-watch-severity.bp-sev-critical,html[data-theme="dark"] .bp-dashboard-watch-severity.bp-sev-high{color:#FF6961;background:rgba(255,69,58,.18);}
+html[data-theme="dark"] .bp-dashboard-watch-severity.bp-sev-high{color:#FF9F0A;background:rgba(255,159,10,.18);}
 .bp-customer-health{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;margin-top:10px;border:.5px solid var(--vg-color-divider);border-radius:12px;background:var(--vg-color-surface);}
 .bp-customer-health-label{font-size:11px;color:var(--vg-color-text-muted);}
 .bp-customer-health-value{font-size:12px;font-weight:600;color:var(--vg-color-text);font-variant-numeric:tabular-nums;}
@@ -247,7 +253,7 @@ html[data-theme="dark"] .watch-detail-reason .watch-detail-value{color:var(--vg-
 .bp-dashboard-snapshot-item{padding-inline:9px;}
 .bp-dashboard-snapshot-item strong{font-size:12px;font-variant-numeric:tabular-nums;}
 }
-.bp-target-strip{position:relative;display:flex;flex-direction:column;gap:7px;min-height:90px;padding:12px 14px 11px;margin-bottom:13px;border:.5px solid var(--vg-color-divider);border-radius:17px;background:var(--vg-color-surface);box-shadow:var(--vg-shadow-card);cursor:default;overflow:hidden;}
+.bp-target-strip{position:relative;display:flex;flex-direction:column;gap:7px;min-height:90px;padding:12px 14px 11px;margin-bottom:16px;border:.5px solid var(--vg-color-divider);border-radius:17px;background:var(--vg-color-surface);box-shadow:var(--vg-shadow-card);cursor:default;overflow:hidden;}
 .bp-target-strip-settings-btn{appearance:none;-webkit-appearance:none;flex:0 0 44px;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0;margin:-12px;border:0;background:transparent;color:var(--vg-color-primary);border-radius:12px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color 140ms ease;}
 .bp-target-strip-settings-btn:active{background:var(--vg-color-surface-soft);}
 .bp-target-strip-settings-btn:focus-visible{outline:2px solid var(--vg-color-primary);outline-offset:-2px;}
@@ -261,12 +267,12 @@ html[data-theme="dark"] .watch-detail-reason .watch-detail-value{color:var(--vg-
 .bp-target-strip.is-behind .bp-target-strip-status{color:var(--vg-color-danger);}
 .bp-target-strip.is-done .bp-target-strip-status{color:var(--vg-color-success);}
 .bp-target-strip-settings{appearance:none;-webkit-appearance:none;margin:0;padding:8px 4px;border:0;background:transparent;font-family:inherit;font-size:11px;font-weight:600;color:var(--vg-color-primary);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;}
-.bp-target-strip-empty-text{font-size:12px;color:var(--vg-color-text-muted);padding-right:27px;}
+.bp-target-strip-empty-text{font-size:12px;color:color-mix(in srgb,var(--vg-color-text) 70%,transparent);padding-right:27px;}
 
 .bp-target-strip-current{font-size:17px;line-height:1.05;font-weight:600;color:var(--vg-color-text);letter-spacing:-.015em;}
-.bp-target-strip-target{font-size:12px;font-weight:600;color:var(--vg-color-text-muted);}
+.bp-target-strip-target{font-size:12px;font-weight:600;color:color-mix(in srgb,var(--vg-color-text) 70%,transparent);}
 .bp-target-strip-congrats{font-weight:600;color:var(--vg-color-success) !important;}
-.bp-target-strip-days{font-size:11px;line-height:1;color:var(--vg-color-text-muted);text-align:left;}
+.bp-target-strip-days{font-size:11px;line-height:1;color:color-mix(in srgb,var(--vg-color-text) 70%,transparent);text-align:left;}
 .bp-qv-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.42);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);opacity:0;transition:opacity 220ms cubic-bezier(.22,1,.36,1);}
 .bp-qv-overlay.is-open{opacity:1;}
 .bp-qv-overlay.is-closing{opacity:0;}
@@ -321,7 +327,7 @@ html[data-theme="dark"] .watch-detail-reason .watch-detail-value{color:var(--vg-
 .bp-qv-actions .btn{min-height:44px;padding-inline:8px;font-size:12px;white-space:normal;}
 .bp-qv-full{width:100%;min-height:44px;margin-top:4px;padding:8px;border:0;background:transparent;color:var(--vg-color-primary);font-size:12px;font-weight:600;cursor:pointer;}
 @media (max-width:380px){
-.bp-target-strip{padding-inline:11px;margin-bottom:12px;}
+.bp-target-strip{padding-inline:11px;margin-bottom:16px;}
 .bp-target-strip-current{font-size:15px;}
 .bp-target-strip-target{font-size:11px;}
 .bp-qv-card{--qv-pad:16px;}
@@ -451,7 +457,7 @@ details[open]>summary .rp-sum-chev{transform:rotate(90deg);}
 .rp-sum-chev,
 .rp-seg-btn{transition:none;}
 }
-#main .dashboard-eyebrow{color:var(--vg-color-text-muted);margin-bottom:16px;}
+#main .dashboard-eyebrow{color:color-mix(in srgb,var(--vg-color-text) 70%,transparent);margin-bottom:12px;}
 #main .dashboard-block-head{margin-bottom:10px;}
 #main .dashboard-shell .dash-section-label{font-size:14px;font-weight:600;gap:7px;}
 #main .dashboard-shell .dash-section-ico{display:none;}
@@ -461,8 +467,10 @@ details[open]>summary .rp-sum-chev{transform:rotate(90deg);}
 #main .dashboard-shell .dash-health-surface{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:var(--vg-color-surface);border:1px solid var(--vg-color-border);border-radius:var(--vg-radius-raised);padding:4px 0;overflow:hidden;}
 #main .dashboard-shell .bp-dashboard-snapshot-item,
 #main .dashboard-shell .dash-health-row{align-items:center;justify-content:center;text-align:center;gap:4px;min-height:0;padding:12px 8px;background:transparent;border:0;border-radius:0;box-shadow:none;}
-#main .dashboard-shell .bp-dashboard-snapshot-item+.bp-dashboard-snapshot-item,
-#main .dashboard-shell .dash-health-row+.dash-health-row{border-inline-start:.5px solid var(--vg-color-divider);}
+#main .dashboard-shell .bp-dashboard-snapshot-item+.bp-dashboard-snapshot-item{border-inline-start:.5px solid var(--vg-color-divider);}
+#main .dashboard-shell .dash-health-surface{grid-template-columns:repeat(2,minmax(0,1fr));}
+#main .dashboard-shell .dash-health-row:first-child{grid-column:1 / -1;}
+#main .dashboard-shell .dash-health-row+.dash-health-row{border-top:.5px solid var(--vg-color-divider);}
 #main .dashboard-shell .bp-dashboard-snapshot-item strong,
 #main .dashboard-shell .dash-health-value{order:-1;font-weight:var(--vg-weight-value);}
 #main .dashboard-shell .dash-health-value{text-align:center;}
@@ -716,23 +724,25 @@ html .inv-sheet-v2 .inv-profit-summary .amount{font-size:15px;font-weight:600;fo
 .rp-hero,
 #main .inv-detail .inv-surface,
 .gc-mission{box-shadow:var(--vg-shadow-group);}
-#main .dashboard-shell .dashboard-block{margin-bottom:26px;}
+#main .dashboard-shell .dashboard-block{margin-bottom:16px;}
 #main .dashboard-shell .bp-dashboard-snapshot-grid{gap:10px;padding:0;background:transparent;border:0;box-shadow:none;overflow:visible;}
-#main .dashboard-shell .bp-dashboard-snapshot-item{position:relative;padding:18px 8px 16px;border:0;border-radius:22px;overflow:hidden;color:#fff;background:linear-gradient(150deg,#5B9BFA,#3F7DEB);box-shadow:0 12px 22px -12px #3F7DEB;}
+#main .dashboard-shell .bp-dashboard-snapshot-item{position:relative;padding:18px 8px 16px;border:0;border-radius:22px;overflow:hidden;color:var(--vg-color-text);background:var(--vg-color-surface);box-shadow:0 2px 8px rgba(0,0,0,.04);}
 #main .dashboard-shell .bp-dashboard-snapshot-item+.bp-dashboard-snapshot-item{border-inline-start:0;}
-#main .dashboard-shell .bp-dashboard-snapshot-item:nth-child(2){background:linear-gradient(150deg,#33BF88,#1C9F6E);box-shadow:0 12px 22px -12px #1C9F6E;}
-#main .dashboard-shell .bp-dashboard-snapshot-item:nth-child(3){background:linear-gradient(150deg,#9C7DF6,#7C59E4);box-shadow:0 12px 22px -12px #7C59E4;}
+#main .dashboard-shell .bp-dashboard-snapshot-item:nth-child(2){background:var(--vg-color-surface);box-shadow:0 2px 8px rgba(0,0,0,.04);}
+#main .dashboard-shell .bp-dashboard-snapshot-item:nth-child(2) strong{color:#1C9F6E;}
+#main .dashboard-shell .bp-dashboard-snapshot-item:nth-child(3){background:var(--vg-color-surface);box-shadow:0 2px 8px rgba(0,0,0,.04);}
+#main .dashboard-shell .bp-dashboard-snapshot-item:nth-child(3) strong{color:#7C59E4;}
 #main .dashboard-shell .bp-dashboard-snapshot-item span,
-#main .dashboard-shell .bp-dashboard-snapshot-item strong,
-#main .dashboard-shell .bp-dashboard-snapshot-item small{color:#fff;}
+#main .dashboard-shell .bp-dashboard-snapshot-item small{color:color-mix(in srgb,var(--vg-color-text) 70%,transparent);}
+#main .dashboard-shell .bp-dashboard-snapshot-item strong{color:var(--vg-color-text);}
 #main .dashboard-shell .bp-dashboard-snapshot-item span,
 #main .dashboard-shell .bp-dashboard-snapshot-item small{opacity:.9;}
-#main .dashboard-shell .bp-dashboard-snapshot-item::after{content:'';position:absolute;top:10px;inset-inline-end:10px;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.34);}
+#main .dashboard-shell .bp-dashboard-snapshot-item::after{display:none;content:'';position:absolute;top:10px;inset-inline-end:10px;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.34);}
 html[data-theme="dark"] #main .dashboard-shell .bp-dashboard-snapshot-item{box-shadow:none;filter:saturate(.92) brightness(.94);}
 #main .dashboard-shell .bp-target-strip{padding:16px 16px 14px;gap:10px;border:0;border-radius:24px;box-shadow:var(--vg-shadow-group);}
 #main .dashboard-shell a.action-row::after{inset:auto;top:auto;bottom:auto;margin-inline-start:2px;}
 #main .dashboard-shell .dash-action-queue{padding:4px 16px 6px;}
-#main .dashboard-shell .dash-action-queue .action-row{padding:16px 2px;gap:12px;}
+#main .dashboard-shell .dash-action-queue .action-row{padding-block:16px;padding-inline:2px 22px;gap:12px;}
 #main .dashboard-shell .dash-action-toggle{width:calc(100% + 32px);margin:4px -16px 0;padding:13px 6px;border:0;border-top:.5px solid var(--vg-color-divider);border-radius:0;color:var(--vg-color-primary);}
 #main .dashboard-shell .dash-action-toggle:active{opacity:.55;}
 #main .dashboard-shell .bp-target-strip-body{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:2px 2px 0;}
@@ -1102,14 +1112,14 @@ html[data-theme="dark"] #main .lp-flag.warn{background:rgba(251,191,36,.16);colo
 #main .lp-filter-btn .lp-badge{top:-4px;inset-inline-end:-4px;}
 
 /* ---- تعهدات روی داشبورد: یک سطح گروهی با جداکنندهٔ وسط ---- */
-.cm-cards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:0 0 12px;border-radius:12px;background:var(--surface-2);border:0.5px solid var(--border);overflow:hidden;}
-.cm-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;padding:10px 8px 10px;color:var(--text-primary);text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .15s ease;}
-.cm-card:first-child{border-inline-end:0.5px solid var(--border);}
-.cm-card:active{background:var(--fill-ghost-hover);}
+.cm-cards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:0 0 16px;border-radius:12px;background:var(--vg-color-surface-soft);border:0.5px solid var(--vg-color-divider);overflow:hidden;}
+.cm-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;padding:10px 8px 10px;color:var(--vg-color-text);text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .15s ease;}
+.cm-card:first-child{border-inline-end:0.5px solid var(--vg-color-divider);}
+.cm-card:active{background:var(--vg-color-surface-soft);}
 .cm-card-count{font-size:22px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;}
-.cm-card-label{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:18px;font-size:13px;line-height:1.2;color:var(--text-secondary);white-space:nowrap;}
-.cm-card-chev{font-size:14px;line-height:1;color:var(--text-muted);}
-.cm-empty{padding:28px 12px;text-align:center;font-size:14px;color:var(--text-secondary);}
+.cm-card-label{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:18px;font-size:13px;line-height:1.2;color:var(--vg-color-text-secondary);white-space:nowrap;}
+.cm-card-chev{font-size:14px;line-height:1;color:var(--vg-color-text-muted);}
+.cm-empty{padding:28px 12px;text-align:center;font-size:14px;color:var(--vg-color-text-secondary);}
 .cm-seg{margin-bottom:12px;}
 
 /* ---- هدف فروش: کپسول شیشه‌ای با مایع سبز (فقط نمایشی) ---- */
@@ -1122,11 +1132,11 @@ html[data-theme="dark"] #main .lp-flag.warn{background:rgba(251,191,36,.16);colo
 #main .dashboard-shell .bp-target-meta-need strong{font-weight:600;color:var(--vg-color-text);}
 #main .dashboard-shell .bp-target-capsule-row{display:flex;align-items:center;min-width:0;}
 #main .dashboard-shell .bp-target-foot{display:flex;justify-content:flex-end;min-height:14px;}
-#main .dashboard-shell .bp-target-capsule{position:relative;flex:1 1 auto;min-width:0;height:28px;border-radius:999px;overflow:hidden;background:rgba(118,118,128,.10);border:0.5px solid rgba(255,255,255,.75);box-shadow:inset 0 0 0 .5px rgba(60,60,67,.10),0 1px 2px rgba(0,0,0,.05);}
-#main .dashboard-shell .bp-cap-liquid{position:absolute;top:0;bottom:0;inset-inline-start:0;width:var(--fill,0%);min-width:0;border-radius:999px;overflow:hidden;background:linear-gradient(180deg,#5FD9A8 0%,#22B573 55%,#14935D 100%);transition:width .8s cubic-bezier(.2,.8,.2,1);}
-#main .dashboard-shell .bp-cap-liquid::after{content:"";position:absolute;inset:3px 6px auto;height:38%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0));pointer-events:none;}
-#main .dashboard-shell .bp-cap-wave{position:absolute;top:-6px;inset-inline-start:0;width:200%;height:12px;fill:rgba(255,255,255,.32);animation:bp-cap-wave 2.8s linear infinite;}
-#main .dashboard-shell .bp-cap-bubble{position:absolute;bottom:-4px;width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.6);opacity:0;animation:bp-cap-bubble 3.6s ease-in infinite;}
+#main .dashboard-shell .bp-target-capsule{position:relative;flex:1 1 auto;min-width:0;height:10px;border-radius:999px;overflow:hidden;background:rgba(120,120,128,.16);border:0;box-shadow:none;}
+#main .dashboard-shell .bp-cap-liquid{position:absolute;top:0;bottom:0;inset-inline-start:0;width:var(--fill,0%);min-width:0;border-radius:999px;overflow:hidden;background:#007AFF;transition:width .8s cubic-bezier(.2,.8,.2,1);}
+#main .dashboard-shell .bp-cap-liquid::after{display:none;content:"";position:absolute;inset:3px 6px auto;height:38%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0));pointer-events:none;}
+#main .dashboard-shell .bp-cap-wave{display:none;position:absolute;top:-6px;inset-inline-start:0;width:200%;height:12px;fill:rgba(255,255,255,.32);animation:bp-cap-wave 2.8s linear infinite;}
+#main .dashboard-shell .bp-cap-bubble{display:none;position:absolute;bottom:-4px;width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.6);opacity:0;animation:bp-cap-bubble 3.6s ease-in infinite;}
 #main .dashboard-shell .bp-cap-bubble.b1{inset-inline-start:22%;animation-delay:0s;}
 #main .dashboard-shell .bp-cap-bubble.b2{inset-inline-start:58%;width:3px;height:3px;animation-delay:1.3s;}
 #main .dashboard-shell .bp-cap-bubble.b3{inset-inline-start:82%;width:3px;height:3px;animation-delay:2.4s;}
@@ -1140,10 +1150,10 @@ html[data-theme="dark"] #main .lp-flag.warn{background:rgba(251,191,36,.16);colo
 }
 
 /* ---- رنگ مایع کپسول بر اساس وضعیت هدف (فقط نمایشی) ---- */
-#main .dashboard-shell .bp-target-strip.is-ontrack .bp-cap-liquid{background:linear-gradient(180deg,#7CC4FF 0%,#3B8BF2 55%,#2563C9 100%);}
-#main .dashboard-shell .bp-target-strip.is-behind .bp-cap-liquid{background:linear-gradient(180deg,#FFD27A 0%,#F59E0B 55%,#D97706 100%);}
+#main .dashboard-shell .bp-target-strip.is-ontrack .bp-cap-liquid{background:#007AFF;}
+#main .dashboard-shell .bp-target-strip.is-behind .bp-cap-liquid{background:#FF9500;}
 #main .dashboard-shell .bp-target-strip.is-ahead .bp-cap-liquid,
-#main .dashboard-shell .bp-target-strip.is-done .bp-cap-liquid{background:linear-gradient(180deg,#5FD9A8 0%,#22B573 55%,#14935D 100%);}
+#main .dashboard-shell .bp-target-strip.is-done .bp-cap-liquid{background:#34C759;}
 
 /* ---- فاکتور: نوار بالای برگه به سبک iOS (انصراف سمت راست، ثبت سمت چپ در RTL) ---- */
 /* ---- فاکتور مرحلهٔ ۲: بخش‌ها به گروه‌های iOS (عنوان بالا، کارت گروهی، جداکنندهٔ نازک) ---- */
@@ -1407,3 +1417,424 @@ html[data-theme="dark"] .ds-handle{background:rgba(235,235,245,.36);}
 /* Detent gesture ownership: JS arbitrates vertical sheet drags vs. body scrolling. */
 .ds-sheet{touch-action:pan-x;overscroll-behavior:none;}
 .ds-sheet .ds-body,.ds-sheet .ds-head,.ds-sheet .ds-handle-zone{touch-action:pan-x;overscroll-behavior:none;}
+
+/* ==========================================================================
+   Customer detail — iOS redesign, Phase 1 (colour system, surfaces, action hierarchy).
+   Scoped to #main.customer-detail-view. CSS only: no ids, classes, JS or logic touched.
+   Dark theme is handled by the html[data-theme="dark"] block so the page stays readable in both themes.
+   ========================================================================== */
+:root{
+  --system-bg:#F2F2F7;
+  --card-bg:#FFFFFF;
+  --system-blue:#007AFF;
+  --system-blue-tint:rgba(0,122,255,.12);
+  --system-gray-5:#E5E5EA;
+  --system-gray-6:#F2F2F7;
+  --label-primary:#000000;
+  --label-secondary:#8E8E93;
+  --border-radius-card:16px;
+  --border-radius-button:12px;
+}
+html[data-theme="dark"]{
+  --system-bg:#000000;
+  --card-bg:#1C1C1E;
+  --system-blue:#0A84FF;
+  --system-blue-tint:rgba(10,132,255,.2);
+  --system-gray-5:#3A3A3C;
+  --system-gray-6:#2C2C2E;
+  --label-primary:#FFFFFF;
+  --label-secondary:#8E8E93;
+}
+
+/* Surfaces: top-level content cards are flat, borderless, with a very soft lift. */
+#main.customer-detail-view > .card{
+  background:var(--card-bg);
+  border:0;
+  border-radius:var(--border-radius-card);
+  box-shadow:0 1px 3px rgba(0,0,0,.04);
+}
+
+/* Row 1 — primary transactional actions (ثبت فاکتور / ثبت پرداخت / ثبت ویزیت).
+   Filled blue = the single recommended/primary action (JS already decides which one via the
+   class-less .btn); the rest are neutral grey. Hierarchy follows the existing recommendation logic. */
+#main.customer-detail-view .cust-actions-primary{margin-bottom:8px;}
+#main.customer-detail-view .cust-actions-primary .btn{
+  flex:1 1 0;
+  min-width:0;
+  height:48px;
+  min-height:48px;
+  padding:0 10px;
+  border:0;
+  border-radius:var(--border-radius-button);
+  box-shadow:none;
+  font-size:14px;
+  line-height:1.2;
+  white-space:nowrap;
+}
+#main.customer-detail-view .cust-actions-primary .btn:not(.secondary){
+  background:var(--system-blue);
+  color:#FFFFFF;
+  font-weight:600;
+}
+#main.customer-detail-view .cust-actions-primary .btn.secondary{
+  background:var(--system-gray-5);
+  color:var(--label-primary);
+  font-weight:500;
+}
+#main.customer-detail-view .cust-actions-primary .btn:active{
+  opacity:.7;
+  transform:none;
+  box-shadow:none;
+}
+
+/* Tinted promise / delivery-promise entry buttons (وعدهٔ پرداخت / قول تحویل) — Apple "tinted" style. */
+#main.customer-detail-view button.pp-add-row{
+  height:44px;
+  min-height:44px;
+  padding:0 12px;
+  border:0;
+  border-radius:var(--border-radius-button);
+  background:var(--system-blue-tint);
+  color:var(--system-blue);
+  box-shadow:none;
+  font-size:14px;
+  font-weight:600;
+}
+#main.customer-detail-view button.pp-add-row:active{
+  opacity:.7;
+  background:var(--system-blue-tint);
+  transform:none;
+}
+
+/* Narrow phones: three equal action buttons must keep their label on one line. */
+@media (max-width:360px){
+  #main.customer-detail-view .cust-actions-primary{gap:6px;}
+  #main.customer-detail-view .cust-actions-primary .btn{font-size:13px;padding:0 6px;}
+}
+
+/* ==========================================================================
+   Phase 2 — generic bottom sheets (openSheet in ui.js), date chips, inputs, submit.
+   Excludes invoice sheets (.inv-sheet-host) and visit form sheets (.form-sheet), which keep their own layout.
+   CSS only. Close behaviour is unchanged: backdrop tap and Escape still close (with the dirty-data prompt);
+   the × is hidden. Segmented date chips are styled here because ui-segmented.js only recognises
+   .active / aria-pressed, while these chips use .selected.
+   ========================================================================== */
+
+/* Surface: solid, token-based, iOS top corners. */
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet){
+  background:var(--card-bg);
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+  border-top-left-radius:20px;
+  border-top-right-radius:20px;
+}
+
+/* Grabber: 36×5, rounded, visible in both themes. */
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) > .sheet-handle{
+  width:36px;
+  height:5px;
+  border-radius:2.5px;
+  background:rgba(60,60,67,.30);
+  margin:8px auto 10px;
+}
+html[data-theme="dark"] #modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) > .sheet-handle{
+  background:rgba(235,235,245,.30);
+}
+
+/* Close: × removed. Dismiss = backdrop tap (dirty-guarded) or Escape. */
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) > .close-x{display:none;}
+
+/* Date quick-picks as one continuous iOS segmented control. */
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap:has(> [data-pp-days]),
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap:has(> [data-dp-days]){
+  display:flex;
+  flex-wrap:nowrap;
+  gap:0;
+  padding:2px;
+  border-radius:9px;
+  background:var(--system-gray-5);
+}
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap > [data-pp-days],
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap > [data-dp-days]{
+  flex:1 1 0;
+  min-width:0;
+  min-height:32px;
+  height:32px;
+  padding:0 4px;
+  border:0;
+  border-radius:7px;
+  background:transparent;
+  box-shadow:none;
+  color:var(--label-primary);
+  font-size:13px;
+  font-weight:500;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap > .chip-opt.selected{
+  background:#FFFFFF;
+  color:var(--label-primary);
+  font-weight:600;
+  box-shadow:0 1px 3px rgba(0,0,0,.12);
+}
+html[data-theme="dark"] #modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap > .chip-opt.selected{
+  background:#636366;
+}
+
+/* Inputs inside the sheet: no outline box, grey fill, 10px radius, secondary placeholder. */
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .field input:not([type="checkbox"]):not([type="radio"]),
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .field select,
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .field textarea{
+  background:var(--system-gray-6);
+  border:0;
+  border-radius:10px;
+  padding:10px 12px;
+  box-shadow:none;
+  color:var(--label-primary);
+}
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .field input:focus,
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .field select:focus,
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .field textarea:focus{
+  box-shadow:0 0 0 2px var(--system-blue-tint);
+}
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .field input::placeholder,
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .field textarea::placeholder{
+  color:var(--label-secondary);
+  opacity:1;
+}
+
+/* Submit: sole button in the last row becomes a full-width 48px primary. */
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) > .btn-row:last-child > .btn:only-child{
+  display:flex;
+  width:100%;
+  height:48px;
+  min-height:48px;
+  margin:0;
+  padding:0 16px;
+  border:0;
+  border-radius:var(--border-radius-button);
+  background:var(--system-blue);
+  color:#FFFFFF;
+  box-shadow:none;
+  font-size:16px;
+  font-weight:600;
+}
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) > .btn-row:last-child > .btn:only-child:active{
+  opacity:.7;
+  transform:none;
+}
+
+/* ==========================================================================
+   Phase 3 — delivery-promise sheet: product push picker button, quantity stepper.
+   Scoped to the generic sheet (#modalRoot). Logic lives in js/views/delivery-promises.js.
+   ========================================================================== */
+#modalRoot .dp-item{gap:6px;}
+#modalRoot .dp-item .dp-prod-btn{
+  flex:1 1 0;
+  min-width:0;
+  height:44px;
+  min-height:44px;
+  margin:0;
+  padding:0 12px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  border:0;
+  border-radius:10px;
+  background:var(--system-gray-6);
+  color:var(--label-primary);
+  font:inherit;
+  font-size:15px;
+  font-weight:500;
+  text-align:start;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+#modalRoot .dp-item .dp-prod-btn.is-empty{color:var(--label-secondary);}
+#modalRoot .dp-item .dp-prod-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#modalRoot .dp-item .dp-prod-chev{flex:none;color:var(--label-secondary);font-size:18px;line-height:1;}
+#modalRoot .dp-item .dp-prod-btn:active{opacity:.7;}
+#modalRoot .dp-item .dp-qty{
+  flex:none;
+  width:64px;
+  min-height:44px;
+  margin:0;
+  padding:0 6px;
+  border:0;
+  border-radius:10px;
+  background:var(--system-gray-6);
+  color:var(--label-primary);
+  text-align:center;
+  box-shadow:none;
+}
+#modalRoot .dp-item .dp-qty:focus{box-shadow:0 0 0 2px var(--system-blue-tint);}
+
+/* iOS stepper capsule: − and + joined in a grey pill, blue glyphs. */
+#modalRoot .dp-stepper{
+  flex:none;
+  display:flex;
+  align-items:stretch;
+  height:44px;
+  border-radius:10px;
+  background:var(--system-gray-5);
+  overflow:hidden;
+}
+#modalRoot .dp-stepper .dp-step{
+  width:36px;
+  min-width:36px;
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  color:var(--system-blue);
+  font-size:20px;
+  font-weight:500;
+  line-height:1;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+#modalRoot .dp-stepper .dp-plus{border-inline-start:.5px solid var(--system-gray-6);}
+#modalRoot .dp-stepper .dp-step:active{opacity:.6;}
+#modalRoot .dp-stepper .dp-step:disabled{opacity:.35;cursor:default;}
+
+/* Remove button: slightly smaller so the row fits 320px phones. */
+#modalRoot .dp-item .dp-del{width:32px;height:32px;min-width:32px;}
+
+/* Compact the row on very narrow phones without wrapping. */
+@media (max-width:360px){
+  #modalRoot .dp-item{gap:4px;}
+  #modalRoot .dp-item .dp-qty{width:56px;}
+  #modalRoot .dp-stepper .dp-step{width:32px;min-width:32px;}
+}
+
+/* ==========================================================================
+   Phase 4 — final pass: tab bar colour tokens, customer identity as an inset list,
+   finance cards with a quieter currency unit. Presentation only; no logic changed.
+   The tab bar keeps its floating glass geometry (deliberate across the app).
+   ========================================================================== */
+
+/* Tab bar: inactive = secondary label, active = system blue (no circle behind the active item). */
+.bottom-nav .bottom-nav-item{color:var(--label-secondary);}
+.bottom-nav .bottom-nav-item.active{color:var(--system-blue);}
+.bottom-nav .bottom-nav-item.active .bn-ico,
+.bottom-nav .bottom-nav-item.active .bn-ico .app-icon{color:var(--system-blue);}
+.bottom-nav .bottom-nav-item.active::before,
+.bottom-nav .bottom-nav-item.active::after{content:none;display:none;}
+html[data-theme="dark"] .bottom-nav .bottom-nav-item.active .bn-ico,
+html[data-theme="dark"] .bottom-nav .bottom-nav-item.active .bn-ico .app-icon{color:var(--system-blue);}
+
+/* Customer identity: inset grouped list. Rows are 12px/16px. Each row after the first gets a hairline
+   on its top edge, inset 16px from the start edge (right in RTL) and running to the left edge.
+   Result: no line above the first row and no line below the last row. */
+#main.customer-detail-view .customer-identity-meta .cd-meta-row{
+  margin-inline:-14px;
+  padding:12px 16px;
+  gap:12px;
+  background-image:none;
+}
+#main.customer-detail-view .customer-identity-meta .cd-meta-row+.cd-meta-row{
+  border-top:0;
+  background-image:linear-gradient(var(--vg-color-divider), var(--vg-color-divider));
+  background-repeat:no-repeat;
+  background-position:left top;
+  background-size:calc(100% - 16px) .5px;
+}
+#main.customer-detail-view .customer-identity-meta .cd-meta-k{color:var(--label-secondary);}
+#main.customer-detail-view .customer-identity-meta .cd-meta-v{color:var(--label-primary);}
+
+/* Currency unit «ت»: smaller and secondary so the figure reads first. */
+#main.customer-detail-view .cd-unit,
+.customer-balance-value .cd-unit{
+  font-size:.56em;
+  font-weight:500;
+  color:var(--label-secondary);
+  margin-inline-start:2px;
+  font-variant-numeric:normal;
+}
+
+/* Finance metric grid: 16px rhythm with the page margin, tabular figures. */
+#main.customer-detail-view .cards.cust-metrics{gap:12px;background:transparent;border:0;box-shadow:none;}
+#main.customer-detail-view .cards.cust-metrics>.cd-metric-cell{padding:14px 16px;border-radius:var(--border-radius-card);box-shadow:0 1px 3px rgba(0,0,0,.04);}
+#main.customer-detail-view .cards.cust-metrics>.cd-metric-cell .value{font-variant-numeric:tabular-nums;}
+
+/* ==========================================================================
+   Phase 5 — corrections from device review.
+   ========================================================================== */
+
+/* 1) Quantity stepper: iOS 26 look — full capsule, dark glyphs, hairline divider. */
+#modalRoot .dp-stepper{
+  border-radius:999px;
+  background:var(--system-gray-5);
+}
+#modalRoot .dp-stepper .dp-step{
+  color:var(--label-primary);
+  font-size:22px;
+  font-weight:400;
+  width:40px;
+  min-width:40px;
+}
+#modalRoot .dp-stepper .dp-plus{border-inline-start:.5px solid rgba(60,60,67,.29);}
+html[data-theme="dark"] #modalRoot .dp-stepper .dp-plus{border-inline-start-color:rgba(235,235,245,.29);}
+#modalRoot .dp-stepper .dp-step:disabled{color:var(--label-secondary);opacity:.6;}
+
+/* 2) Date quick-picks: iOS 26 segmented control = full capsule container with a capsule thumb inset inside. */
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap:has(> [data-pp-days]),
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap:has(> [data-dp-days]){
+  border-radius:999px;
+  padding:3px;
+  height:38px;
+}
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap > [data-pp-days],
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap > [data-dp-days]{
+  border-radius:999px;
+  height:32px;
+  min-height:32px;
+}
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) .chip-wrap > .chip-opt.selected{
+  box-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.04);
+}
+
+/* 3) Payment promise sheet: breathing room between the customer name and «مانده فعلی». */
+#modalRoot .sheet:not(.inv-sheet-host):not(.form-sheet) h3 + .pp-hint{
+  margin:14px 0 18px;
+  font-size:13px;
+}
+
+/* 4) Product picker back: the same glass circle + chevron used by the app header (.hdr-btn), not a text link.
+   Text is kept for screen readers; visually only the chevron shows. */
+html .inv-picker-back{
+  justify-self:start;
+  position:relative;
+  width:44px;
+  height:44px;
+  min-width:44px;
+  min-height:44px;
+  padding:0;
+  margin:0;
+  border:0;
+  border-radius:50%;
+  background:rgba(255,255,255,.55);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.6),0 1px 3px rgba(15,23,42,.08);
+  color:transparent;
+  font-size:0;
+  -webkit-backdrop-filter:blur(14px);
+  backdrop-filter:blur(14px);
+}
+html .inv-picker-back::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  margin:auto;
+  width:22px;
+  height:22px;
+  background-color:var(--vg-color-text);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.15' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.15' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+html .inv-picker-back:active{transform:scale(.94);}
+html[data-theme="dark"] .inv-picker-back{background:rgba(120,120,128,.32);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);}
+
+/* 5) «+ کالای دیگر» while the open row is empty. */
+#modalRoot .dp-add-item:disabled{opacity:.4;cursor:default;}

@@ -126,8 +126,8 @@ a.tx-row:active{background:rgba(31,41,55,.04);border-radius:10px;}
 .customer-behavior-summary::after{content:'';width:16px;height:16px;flex:none;background-color:currentColor;color:var(--vg-color-text-muted);-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;transition:transform .15s ease;}
 details[open]>.customer-behavior-summary::after{transform:rotate(180deg);}
 .dashboard-shell{display:flex;flex-direction:column;gap:0;}
-.dashboard-eyebrow{font-size:11px;color:var(--vg-color-text-muted);font-weight:600;margin:2px 0 14px;}
-.dashboard-block{margin-bottom:20px;}
+.dashboard-eyebrow{font-size:11px;color:color-mix(in srgb,var(--vg-color-text) 70%,transparent);font-weight:600;margin:2px 0 14px;}
+.dashboard-block{margin-bottom:16px;}
 .named-oneoff-conversion,.named-oneoff-migration{padding:12px 14px;background:var(--vg-color-surface);border:1px solid var(--vg-color-border);border-radius:var(--vg-radius-raised);}
 .named-oneoff-list,.named-oneoff-migration-list{display:flex;flex-direction:column;gap:10px;}
 .named-oneoff-card{padding:10px 0;border-top:1px solid var(--vg-color-divider);}
@@ -193,7 +193,7 @@ details[open]>.customer-behavior-summary::after{transform:rotate(180deg);}
                   It grows upward from the dock's bottom edge, so the tab bar is never covered.
    Morph timing: --qa-dur / --qa-ease. Material: see the light-theme block near the end of app.css.
    ─────────────────────────────────────────────────────────────────────────── */
-.dash-quick-actions-dock{--qa-dur:400ms;--qa-ease:cubic-bezier(.34,1.4,.64,1);position:fixed;inset-inline-end:14px;bottom:calc(var(--tabbar-h,70px) + 12px + env(safe-area-inset-bottom,0px));z-index:35;display:flex;justify-content:flex-end;pointer-events:none;transition:bottom 180ms var(--ios-ease-out, cubic-bezier(.22,1,.36,1));}
+.dash-quick-actions-dock{--qa-dur:400ms;--qa-ease:cubic-bezier(0.32,0.72,0,1);position:fixed;inset-inline-end:14px;bottom:calc(var(--tabbar-h,70px) + 16px + env(safe-area-inset-bottom,0px));z-index:35;display:flex;justify-content:flex-end;pointer-events:none;transition:bottom 180ms var(--ios-ease-out, cubic-bezier(.22,1,.36,1));}
 .dash-glass-capsule{z-index:1;--qa-w-closed:148px;--qa-w-compact:54px;--qa-w-menu:232px;--qa-h-bar:54px;--qa-h-menu:248px;position:relative;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;direction:rtl;width:var(--qa-w-closed);height:var(--qa-h-bar);max-width:calc(100vw - 28px);padding:4px;box-sizing:border-box;overflow:hidden;transform-origin:left bottom;border:1px solid var(--vg-glass-border);border-radius:27px;background:var(--vg-glass-sheen),var(--vg-glass-tint);-webkit-backdrop-filter:var(--vg-glass-blur);backdrop-filter:var(--vg-glass-blur);box-shadow:var(--vg-glass-rim),var(--vg-shadow-raised);pointer-events:auto;transition:width var(--qa-dur) var(--qa-ease),height var(--qa-dur) var(--qa-ease),opacity 200ms ease,background-color 220ms ease,border-color 220ms ease,box-shadow 300ms ease,transform 220ms var(--ios-ease-out, cubic-bezier(.22,1,.36,1));}
 /* collapsed (closed only: an open menu is never shown compact) */
 .dash-glass-capsule.is-collapsed:not([data-open="true"]){width:var(--qa-w-compact);}
@@ -230,7 +230,7 @@ details[open]>.customer-behavior-summary::after{transform:rotate(180deg);}
 .dash-glass-capsule:focus-within .dash-glass-trigger:focus-visible,.dash-glass-action:focus-visible{outline:2px solid var(--vg-color-primary);outline-offset:-3px;}
 /* dim overlay: on <body>, stops at the tab bar so the bar is never dimmed */
 /* full-screen dim, inside the dock stacking context: above the page, below the tab bar (z 40) */
-.dash-qa-overlay{position:fixed;inset:0;background:rgba(0,0,0,.2);opacity:0;pointer-events:none;transition:opacity 260ms ease;z-index:0;}
+.dash-qa-overlay{position:fixed;inset:0;background:rgba(0,0,0,.2);opacity:0;pointer-events:none;transition:opacity 260ms cubic-bezier(0.32,0.72,0,1);z-index:0;}
 .dash-qa-overlay.is-visible{opacity:1;pointer-events:auto;}
 @media (max-width:360px){.dash-glass-capsule{--qa-w-menu:216px;}}
 /* scroll lock while the quick-action menu is open (set/cleared by dashboard.js) */
@@ -266,7 +266,7 @@ html.qa-menu-open,html.qa-menu-open body{overflow:hidden;overscroll-behavior:non
 .dash-activity .ledger-row .amount{font-size:13px;font-weight:600;color:var(--vg-color-text);font-variant-numeric:tabular-nums;}
 .dash-activity-group{margin-bottom:18px;}
 .dash-activity-section{background:var(--vg-color-surface);border:1px solid rgba(31,41,55,.06);border-radius:16px;box-shadow:var(--vg-shadow-group);overflow:hidden;margin-bottom:10px;padding:4px 12px 6px;}
-.dash-activity-section .dashboard-block-head{margin:8px 2px 4px;}
+.dash-activity-section .dashboard-block-head{margin:8px 12px 4px;}
 #customer-list .customer-list-row .name{font-weight:var(--vg-weight-label);}
 #main.customer-detail-view .tx-row-title{font-weight:var(--vg-weight-label);}
 #main.customer-detail-view .tx-row-total{font-weight:var(--vg-weight-value);}
@@ -887,5 +887,5 @@ input.has-input-clear.has-input-clear-sm{padding-inline-end:26px !important;}
 
 
 /* v182 — neutral glass, light theme only. Values mirror .bottom-nav (visual-grammar-components.css). */
-html:not([data-theme="dark"]) .dash-glass-capsule{background:linear-gradient(160deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 45%),linear-gradient(180deg,rgba(120,135,160,.16),rgba(120,135,160,.08));-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);border-color:rgba(255,255,255,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 .5px rgba(255,255,255,.6),0 8px 22px rgba(15,23,42,.14),0 1px 3px rgba(15,23,42,.08);}
+html:not([data-theme="dark"]) .dash-glass-capsule{background:linear-gradient(160deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 45%),linear-gradient(180deg,rgba(120,135,160,.16),rgba(120,135,160,.08));-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-color:rgba(255,255,255,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 .5px rgba(255,255,255,.6),0 8px 22px rgba(15,23,42,.14),0 1px 3px rgba(15,23,42,.08);}
 @media (prefers-reduced-transparency:reduce){html:not([data-theme="dark"]) .dash-glass-capsule{background:var(--vg-color-surface);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--vg-shadow-raised);}}
