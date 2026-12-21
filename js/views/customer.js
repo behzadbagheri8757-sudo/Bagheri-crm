@@ -843,7 +843,7 @@
     const profit = customerProfit(c.id, ctx);
     const word = balanceStatusWord(t.balance);
     const color = t.balance > 0 ? 'accent-rust' : t.balance < 0 ? 'accent-olive' : 'accent-olive';
-    const balanceLine = t.balance === 0 ? word : word + ': ' + toman(Math.abs(t.balance)) + ' ت';
+    const balanceLine = t.balance === 0 ? word : word + ': ' + toman(Math.abs(t.balance)) + ' <span class="cd-unit">ت</span>';
 
     /* Hierarchy (v5): identity → ONE top alert → story (toned) → recommended action → primary actions
        → what matters now → money → behaviour → decisions/history (collapsed). Everything below is a
@@ -1218,7 +1218,7 @@
         '<svg class="cd-push-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></a>';
 
       behaviorHtml =
-        '<h3 class="sub-title">رفتار خرید و هوش تجاری</h3>' +
+        '<h3 class="sub-title customer-detail-helper-title">رفتار خرید</h3>' +
         behaviorGlanceHtml(b, focus.groups);
 
       /* Push body: trend chart on top, grouped summary, product lists, last visit. */
@@ -1421,12 +1421,12 @@
 
       '<h3 class="sub-title customer-detail-helper-title">خلاصه مالی</h3>' +
       '<div class="cards cust-metrics">' +
-        '<div class="cd-metric-cell"><div class="label">مجموع خرید</div><div class="value">' + toman(t.invTotal) + ' ت</div></div>' +
-        '<div class="cd-metric-cell"><div class="label">مجموع پرداخت‌ها</div><div class="value">' + toman(t.payTotal) + ' ت</div></div>' +
-        '<div class="cd-metric-cell"><div class="label">مجموع چک‌ها</div><div class="value">' + toman(t.checkTotal) + ' ت</div></div>' +
-        '<div class="cd-metric-cell"><div class="label">مانده اولیه</div><div class="value">' + toman(t.openingBalance) + ' ت</div></div>' +
+        '<div class="cd-metric-cell"><div class="label">مجموع خرید</div><div class="value">' + toman(t.invTotal) + ' <span class="cd-unit">ت</span></div></div>' +
+        '<div class="cd-metric-cell"><div class="label">مجموع پرداخت‌ها</div><div class="value">' + toman(t.payTotal) + ' <span class="cd-unit">ت</span></div></div>' +
+        '<div class="cd-metric-cell"><div class="label">مجموع چک‌ها</div><div class="value">' + toman(t.checkTotal) + ' <span class="cd-unit">ت</span></div></div>' +
+        '<div class="cd-metric-cell"><div class="label">مانده اولیه</div><div class="value">' + toman(t.openingBalance) + ' <span class="cd-unit">ت</span></div></div>' +
         '<div class="cd-metric-cell"><div class="label">تعداد فاکتور</div><div class="value">' + invs.length + '</div></div>' +
-        '<div class="cd-metric-cell"><div class="label">سود مشتری</div><div class="value">' + toman(profit) + ' ت</div></div>' +
+        '<div class="cd-metric-cell"><div class="label">سود مشتری</div><div class="value">' + toman(profit) + ' <span class="cd-unit">ت</span></div></div>' +
       '</div>' +
 
       focus.html +

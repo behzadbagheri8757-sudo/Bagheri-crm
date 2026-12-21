@@ -330,7 +330,7 @@
           (customer ? '<strong class="bp-watch-customer-name">' + esc(customer.name) + '</strong><span class="bp-watch-sep"> · </span>' : '') +
           esc(label(o)) + '</span>' +
         '<span class="bp-dashboard-watch-reason">' + esc(body(o)) + '</span>' +
-        '</span><span class="bp-dashboard-watch-severity">' + esc(sevLabel) + '</span></a>';
+        '</span><span class="bp-dashboard-watch-severity bp-sev-' + esc(sev) + '">' + esc(sevLabel) + '</span></a>';
     }).join('');
     return '<div class="dashboard-block bp-dashboard-watch-block">' +
       dashSectionHead(dashboardIcon('actions',20), 'هشدارهای زودهنگام', '#/watches', 'همه ' + faDigits(total) + ' مورد') +
