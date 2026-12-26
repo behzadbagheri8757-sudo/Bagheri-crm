@@ -768,6 +768,7 @@
     });
   }
 
+  global.openWatchFollowUpSheet = openWatchFollowUpSheet;
   function bindWatchFollowUps(root, cid) {
     if (!root) return;
     root.querySelectorAll('[data-followup-complete]').forEach(function (el) {
@@ -860,7 +861,8 @@
       let priority = null, action = null;
       try { if (typeof calculateCustomerPriority === 'function') priority = calculateCustomerPriority(c.id, { ctx: ctx }); } catch (eP) { priority = null; }
       try { if (typeof calculateCustomerAction === 'function') action = calculateCustomerAction(c.id, priority, { ctx: ctx }); } catch (eA) { action = null; }
-      recommendedAction = action && action.actionType !== 'no_action' ? action : null;
+      recommendedAction = global.SalesDesk ? SalesDesk.forCustomer(c.id,action) : action;
+      if(recommendedAction?.actionType==='no_action')recommendedAction=null;
       const riskLevel = priority ? priority.riskLevel : null;
       customerRiskLevel = riskLevel;   // still used only for the narrative box tone
       _storyTextRaw = (priority && priority.customerStory && priority.customerStory.summary) ? priority.customerStory.summary : '';
@@ -1372,7 +1374,6 @@
     root.innerHTML =
 
       '<div class="card customer-identity-card">' +
-        '<div class="customer-identity-name">' + esc(c.name) + '</div>' +
         '<div class="customer-balance-block">' +
           '<div class="label">مانده حساب</div>' +
           '<div class="value ' + color + ' customer-balance-value">' + balanceLine + '</div>' +
@@ -1812,6 +1813,7 @@
     try {
       if (typeof calculateCustomerAction === 'function') {
         var qa = calculateCustomerAction(cid, priority, { ctx: ctx });
+        if(global.SalesDesk)qa=SalesDesk.forCustomer(cid,qa);
         recommendedAction = (qa && qa.actionType !== 'no_action' && qa.action) ? qa : null;
       }
     } catch (eAct) { recommendedAction = null; }
@@ -1933,6 +1935,7 @@
     try {
       if (typeof calculateCustomerAction === 'function') {
         var qa = calculateCustomerAction(cid, priority, { ctx: ctx });
+        if(global.SalesDesk)qa=SalesDesk.forCustomer(cid,qa);
         recommendedAction = (qa && qa.actionType !== 'no_action' && qa.action) ? qa : null;
       }
     } catch (eAct) { recommendedAction = null; }

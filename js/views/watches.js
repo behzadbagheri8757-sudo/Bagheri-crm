@@ -50,7 +50,7 @@
     navigateToWatchesGlobal();
   }
   function navigateToWatchesGlobal() {
-    AppRouter.navigate('/watches');
+    AppRouter.navigate('/watches',{filter:'all'});
   }
 
   function customerNameById(cid) {
@@ -103,8 +103,9 @@
       return '<button type="button" class="btn secondary small watch-reason-option" data-watch-reason="' + esc(o.code) + '">' + esc(o.label) + '</button>';
     }).join('');
     openSheet(
-      '<div class="sheet-title">ثبت علت هشدار</div>' +
+      '<div class="sheet-title">ثبت پاسخ</div><p>'+esc(humanSentence(findActiveOccurrence(occurrenceId)||{})||'بررسی وضعیت مشتری')+'</p>' +
       '<div class="report-note watch-sheet-note">پاسخ‌های «هنوز موجودی دارد»، «این محصول را نمی‌خواهد»، «بعداً پیگیری می‌کنم» و «فعلاً نیاز ندارد» هشدار را می‌بندند و همان مورد را فوراً برنمی‌گردانند؛ سایر علت‌ها فقط ثبت می‌شوند.</div>' +
+      '<div class="field"><label>موعد برای «بعداً پیگیری می‌کنم»</label>'+shamsiDateInputHTML('watch-due','',{mode:'calendar'})+'<small id="watch-due-error" role="alert"></small></div>'+
       '<div class="watch-reason-options">' + optsHtml + '</div>' +
       '<div class="field watch-sheet-note-field"><label>یادداشت (اختیاری)</label><input type="text" id="watch-detail-reason-note" autocomplete="off" placeholder="توضیح کوتاه..."></div>' +
       '<div class="btn-row watch-sheet-actions"><button type="button" class="btn secondary" id="watch-detail-dismiss">بستن هشدار</button><button type="button" class="btn secondary" id="watch-detail-cancel">انصراف</button></div>'
@@ -131,7 +132,14 @@
       if (!btn) return;
       var noteEl = document.getElementById('watch-detail-reason-note');
       try {
-        recordWatchReason(occurrenceId, btn.getAttribute('data-watch-reason'), noteEl ? noteEl.value : '');
+        const code=btn.dataset.watchReason,date=document.getElementById('watch-due').value;
+        const err=document.getElementById('watch-due-error');
+        if(code==='follow_up_later'&&(SalesDesk.day(date)==null||date<todayISO())){
+          err.textContent='امروز یا یکی از روزهای آینده را انتخاب کن.';err.scrollIntoView({block:'center'});return;
+        }
+        if(!recordWatchReason(occurrenceId,code,noteEl?noteEl.value:'',code==='follow_up_later'?date:null)){
+          err.textContent='این هشدار دیگر فعال نیست.';return;
+        }
         if (typeof showToast === 'function') showToast('علت ثبت شد');
       } catch (err) {
         console.error(err);
@@ -148,7 +156,6 @@
   var listClickHandler = null;
   var listKeydownHandler = null;
 
-  function faDigits(n) { return String(n).replace(/[0-9]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); }
 
   /* ---------- Filters (Watches page) ----------
      همه‌ی فیلترها فقط «نمایش» را محدود می‌کنند؛ هیچ Watch ای ساخته/تغییر داده نمی‌شود.
@@ -215,7 +222,7 @@
     }
     return {
       all: occs,
-      attention: occs.filter(function (o) { return o.level === 'high'; }),
+      attention: occs.filter(function (o) { return o.level === 'high'||o.level==='critical'; }),
       unvisited: occs.filter(function (o) { return !!unvisitedIds[o.customerId]; }),
       check_due: occs.filter(function (o) { return !!dueIds[o.customerId]; }),
       followup: followUps
@@ -230,7 +237,7 @@
         return '<button type="button" class="chip bp-watch-chip' + (on ? ' active' : '') + (n === 0 && !on ? ' is-zero' : '') + '"' +
           ' data-watch-filter="' + f.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
           '<span class="bp-watch-chip-label">' + f.label + '</span>' +
-          '<span class="bp-watch-chip-count">' + faDigits(n) + '</span>' +
+          '<span class="bp-watch-chip-count">' + enToFaDigits(n) + '</span>' +
         '</button>';
       }).join('') +
     '</div>';
@@ -249,12 +256,49 @@
     var todayMs = new Date(today + 'T00:00:00').getTime();
     if (!isFinite(dueMs) || !isFinite(todayMs)) return { label: 'بدون موعد', cls: 'followup-status-none' };
     var diff = Math.round((dueMs - todayMs) / 86400000);
-    if (diff < 0) return { label: 'عقب‌افتاده ' + faDigits(Math.abs(diff)) + ' روز', cls: 'followup-status-overdue' };
+    if (diff < 0) return { label: 'عقب‌افتاده ' + enToFaDigits(Math.abs(diff)) + ' روز', cls: 'followup-status-overdue' };
     if (diff === 0) return { label: 'امروز', cls: 'followup-status-today' };
-    return { label: 'تا ' + faDigits(diff) + ' روز', cls: 'followup-status-future' };
+    return { label: 'تا ' + enToFaDigits(diff) + ' روز', cls: 'followup-status-future' };
   }
 
   /* Search row is built once; only #watch-body re-renders, so the keyboard and focus stay put. */
+  var lane='today',limit=12,queue=[],deskFailed=false;
+  function refreshDesk(){
+    try{queue=SalesDesk.current();deskFailed=false}
+    catch(e){queue=[];deskFailed=true;console.error('sales desk',e)}
+  }
+  function salesCard(r){
+    const c=data.customers.find(x=>x.id===r.id),tel=String(c?.phone||'').replace(/[ ()-]/g,'');
+    const btn=(key,label,id)=>'<button type="button" data-sales="'+key+'" data-ref="'+esc(id||'')+'">'+label+'</button>';
+    const pat=r.pattern;
+    const evidence=pat?enToFaDigits((pat.adaptive==='shift'?'میانگین دو فاصلهٔ اخیر، ':pat.adaptive?'ریتم نامنظم، حدود ':'معمولاً هر ')+pat.m+' روز · '+pat.age+' روز از آخرین خرید'+(r.kind!=='retain'&&r.product?' این کالا':'')+' گذشته · '+pat.n+' نوبت خرید') :r.why;
+    const link='#/customer?id='+encodeURIComponent(r.id);
+    const scheduled=r.due.map((j,i)=>'<div class="sd-job">'+esc(faDate(j.date))+(r.due.length>1?' · '+esc(j.title):'')+(j.note?' · '+esc(j.note):'')+
+      (j.ref?btn('finish','ثبت نتیجه',j.ref):'')+'</div>').join('');
+    return '<article class="sd-card" data-seller="'+esc(r.id)+'"><header><a href="'+link+'">'+esc(r.name)+' ‹</a><small>'+esc(r.route)+'</small></header>'+
+      '<strong>'+esc(r.title)+'</strong>'+(r.product?'<div class="sd-prod">'+esc(r.product)+'</div>':'')+
+      (scheduled||'<p>'+esc(evidence)+'</p>')+
+      (r.caution?'<p class="sd-care">'+esc(r.caution)+'</p>':'')+
+      (pat&&pat.tested>=3?'<small>'+enToFaDigits('در '+pat.hits+' از '+pat.tested+' نوبت قبلی، خرید نزدیک موعد برآوردی بود.')+'</small>':'')+
+      '<div class="sd-script">'+esc(r.ask)+'</div><footer>'+
+      (r.caution||r.kind==='review'?'<a href="'+link+'">بررسی پرونده</a>':/^\+?[0-9]{7,15}$/.test(tel)?'<a href="tel:'+tel+'">تماس</a>':'')+
+      btn('visit','ثبت ویزیت')+(!r.caution&&r.kind!=='review'?btn('bill','فاکتور'):'')+
+      (r.watchId?btn('reason','ثبت پاسخ',r.watchId):'')+'</footer></article>';
+  }
+  function salesHtml(q,sets){
+    const names={today:'اقدام',due:'قرارها',retain:'حفظ مشتری',order:'سفارش',review:'بررسی'};
+    const rows=queue.filter(r=>!q||normalizePersianSearchText([r.name,r.product,r.route,...r.due.map(x=>x.note)].join(' ')).includes(q));
+    const pool=k=>rows.filter(r=>k==='today'?r.kind!=='review':r.kind===k);
+    const selected=pool(lane);
+    return '<div class="sd-board"><div class="sd-lead"><strong>برنامهٔ فروش امروز</strong><div>'+enToFaDigits(pool('today').length)+' مشتری برای اقدام · '+enToFaDigits(pool('review').length)+' برای بررسی</div></div>'+
+      '<div class="sd-tabs">'+Object.keys(names).map(k=>'<button type="button" data-lane="'+k+'" aria-pressed="'+(lane===k)+'">'+names[k]+' '+enToFaDigits(pool(k).length)+'</button>').join('')+'</div>'+
+      (deskFailed?'<p>ساخت برنامه ممکن نشد. هشدارها و پیگیری‌ها را جداگانه بررسی کن.</p>':selected.length?selected.slice(0,limit).map(salesCard).join(''):'<p class="sd-script">در این بخش موردی برای نمایش نیست.</p>')+
+      (selected.length>limit?'<button type="button" data-sales="more">نمایش موارد بیشتر</button>':'')+
+      '<details><summary>مبنای پیشنهادها</summary>قرارهای سررسیده اولویت دارند. الگوی عادی بر اساس ۴ تا ۹ نوبت خرید در روزهای جداگانه است. تغییر دو فاصلهٔ اخیر یا خرید نامنظم فقط پس از مهلت بیشتر به پیشنهاد احوال‌پرسی می‌رسد. وقفه نشانه‌ای برای پرسیدن است و ریزش قطعی نیست. سابقهٔ محدود، مرجوعی و ریسک پرداخت را در «بررسی» ببین. برای سنجش موعد، هر خرید قبلی فقط با اطلاعات پیش از همان خرید مقایسه می‌شود. نزدیکی یعنی اختلاف حداکثر دو روز یا یک‌چهارم فاصلهٔ معمول، هرکدام بیشتر باشد. ثبت ویزیت، خرید و پاسخ واچ روی پیشنهاد بعدی اثر دارد. پیگیری‌های بدون تاریخ فقط در «پیگیری‌ها» هستند.</details></div>';
+  }
+  function modes(sets){
+    return '<div class="sd-modes">'+[['sales','فروش'],['all','هشدارها'],['followup','پیگیری‌ها']].map(([k,t])=>'<button type="button" data-watch-filter="'+k+'" aria-pressed="'+(watchFilter===k||(k==='all'&&!['sales','followup'].includes(watchFilter)))+'">'+t+(k==='followup'?' '+enToFaDigits(sets.followup.length):'')+'</button>').join('')+'</div>';
+  }
   function ensureWatchSkeleton(root) {
     if (root.querySelector('#watch-search') && root.querySelector('#watch-body')) return;
     root.innerHTML =
@@ -274,16 +318,9 @@
       try { occs = getActiveWatchOccurrences() || []; } catch (e) { occs = []; }
     }
     var sets = buildFilterSets(occs);
-    if (!sets.all.length && !sets.followup.length) {
-      root.innerHTML =
-        '<div class="watch-page-head"><div><h2 class="section-title">هشدارهای زودهنگام</h2><div class="watch-page-hint">مواردی که فعلاً نیاز به بررسی دارند</div></div></div>' +
-        '<div class="empty watch-empty">هشدار فعالی نیست</div>';
-      return;
-    }
-
     var isFollowUp = watchFilter === 'followup';
     var q = normalizePersianSearchText(watchQuery);
-    var shown = (sets[watchFilter] || sets.all).filter(function (o) {
+    var shown = (watchFilter==='sales'?[]:(sets[watchFilter] || sets.all)).filter(function (o) {
       if (!q) return true;
       return normalizePersianSearchText(customerNameById(o.customerId)).indexOf(q) >= 0 ||
         normalizePersianSearchText(productNameForOccurrence(o)).indexOf(q) >= 0;
@@ -292,6 +329,10 @@
     var groups = Object.create(null), order = [];
     shown.slice().sort(function (a, b) {
       var an = customerNameById(a.customerId), bn = customerNameById(b.customerId);
+      if(isFollowUp){
+        const when=o=>SalesDesk.day(o.suppression?.followUpDate)??Infinity;
+        const delta=when(a)-when(b);if(delta)return delta;
+      }
       var cmp = an.localeCompare(bn, 'fa');
       return cmp || String(a.id || '').localeCompare(String(b.id || ''));
     }).forEach(function (o) {
@@ -329,7 +370,7 @@
         '</div>';
       }).join('');
       return '<section class="watch-customer-group">' +
-        '<div class="watch-customer-head"><span class="watch-customer-name">' + esc(g.name) + '</span><span class="watch-customer-count">' + faDigits(g.items.length) + ' مورد</span></div>' +
+        '<div class="watch-customer-head"><span class="watch-customer-name">' + esc(g.name) + '</span><span class="watch-customer-count">' + enToFaDigits(g.items.length) + ' مورد</span></div>' +
         '<div class="watch-customer-items">' + rows + '</div>' +
       '</section>';
     }).join('');
@@ -351,25 +392,36 @@
     ensureWatchSkeleton(root);
     var body = root.querySelector('#watch-body');
     var followN = sets.followup.length;
-    body.innerHTML =
+    body.innerHTML = modes(sets)+(watchFilter==='sales'?salesHtml(q,sets):
       '<div class="watch-page-head"><div><h2 class="section-title">هشدارهای زودهنگام</h2><div class="watch-page-hint">' + esc(WATCH_FILTER_HINTS[watchFilter] || WATCH_FILTER_HINTS.all) + '</div></div></div>' +
-      filtersHtml(sets) +
-      '<div class="lp-summary-row"><div class="lp-summary"><span class="lp-count">' + faDigits(shown.length) + ' مورد</span>' +
-        (followN ? '<button type="button" class="lp-flag" data-watch-filter="followup">' + faDigits(followN) + ' پیگیری باز</button>' : '') +
+      (isFollowUp?'':filtersHtml(sets)) +
+      '<div class="lp-summary-row"><div class="lp-summary"><span class="lp-count">' + enToFaDigits(shown.length) + ' مورد</span>' +
+        (followN&&!isFollowUp ? '<button type="button" class="lp-flag" data-watch-filter="followup">' + enToFaDigits(followN) + ' پیگیری باز</button>' : '') +
       '</div></div>' +
-      html;
+      html);
 
     var bar = root.querySelector('#watch-filters');
     if (bar) {
       if (prevScroll) bar.scrollLeft = prevScroll;
-      // چیپ فعال همیشه در دید باشد (مثلاً با ورود از لینک ?filter=followup)
-      var activeChip = bar.querySelector('.chip.active');
-      if (activeChip && !prevScroll && typeof activeChip.scrollIntoView === 'function') {
-        try { activeChip.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (eS) {}
-      }
+
     }
 
     function go(el) {
+      const tab=el.closest('[data-lane]');
+      if(tab){lane=tab.dataset.lane;limit=12;renderWatchList(root);return true}
+      const act=el.closest('[data-sales]');
+      if(act){
+        const id=act.closest('[data-seller]')?.dataset.seller;
+        const done=()=>{if(listRootEl===root){refreshDesk();renderWatchList(root)}};
+        switch(act.dataset.sales){
+          case 'more':limit+=12;renderWatchList(root);break;
+          case 'visit':openAddVisit(id);break;
+          case 'bill':openAddInvoice(id);break;
+          case 'finish':global.openWatchFollowUpSheet(act.dataset.ref,id,done);break;
+          case 'reason':watchReasonSheet(act.dataset.ref,done);break;
+        }
+        return true;
+      }
       var chipEl = el.closest('[data-watch-filter]');
       if (chipEl) {
         var next = chipEl.getAttribute('data-watch-filter');
@@ -401,8 +453,17 @@
     listRootEl = root;
     var cancelled = false;
 
+    let renderedDay=todayISO();
+    const updateDay=()=>{
+      if(!cancelled&&!document.hidden&&renderedDay!==todayISO()){
+        renderedDay=todayISO();refresh();
+      }
+    };
+    document.addEventListener('visibilitychange',updateDay);
+    const dayTimer=setInterval(updateDay,60000);
     var incomingWatchFilter = params && params.filter;
-    watchFilter = WATCH_FILTERS.some(function (f) { return f.id === incomingWatchFilter; }) ? incomingWatchFilter : 'all';
+    watchQuery='';lane='today';limit=12;
+    watchFilter = ['sales','followup'].includes(incomingWatchFilter)||WATCH_FILTERS.some(function (f) { return f.id === incomingWatchFilter; }) ? incomingWatchFilter : 'sales';
 
     var nav = document.getElementById('nav');
     if (nav) nav.style.display = '';
@@ -415,7 +476,7 @@
       ctx = typeof createComputationContext === 'function'
         ? createComputationContext({ data: data })
         : null;
-      renderWatchList(root);
+      refreshDesk();renderWatchList(root);
     }
 
     // Reconcile first (existing lifecycle logic; fail-open) so a direct
@@ -432,6 +493,8 @@
     var refreshToken = (typeof ViewHost !== 'undefined' && ViewHost.setRefresh) ? ViewHost.setRefresh(refresh) : null;
 
     return function unmount() {
+      clearInterval(dayTimer);
+      document.removeEventListener('visibilitychange',updateDay);
       cancelled = true;
       if (typeof ViewHost !== 'undefined' && ViewHost.clearRefresh) ViewHost.clearRefresh(refreshToken);
       if (listClickHandler) { root.removeEventListener('click', listClickHandler); listClickHandler = null; }
@@ -492,7 +555,7 @@
       // Cancelling an ACK releases the Watch suppression but the occurrence is still "dismissed"
       // until the lifecycle is reconciled. Reconcile first, then re-render; never show a raw
       // "not found" — fall back to the Watches list instead.
-      var backToList = function () { try { AppRouter.navigate('/watches'); } catch (eNav) { /* ignore */ } };
+      var backToList = function () { try { AppRouter.navigate('/watches',{filter:'all'}); } catch (eNav) { /* ignore */ } };
       if (typeof reconcileWatchLifecycle !== 'function') { backToList(); return; }
       var rctx = typeof createComputationContext === 'function' ? createComputationContext({ data: data }) : null;
       reconcileWatchLifecycle(null, rctx).then(function () {

@@ -17,7 +17,12 @@
     return String(v || '').replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); }).replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); });
   }
 
-  function money(v) { return toman(Math.round(Number(v) || 0)) + ' ت'; }
+  /* HTML: برای مبلغ منفی LRM پیش از علامت می‌گذارد تا «-» سمت چپ عدد بماند. */
+  function money(v, compact) {
+    if(typeof v==='number'&&!Number.isFinite(v))return 'نامشخص';
+    var neg = (Math.round(Number(v) || 0) < 0) ? '\u200E' : '';
+    return neg + toman(v, compact) + ' <span class="num-unit">ت</span>';
+  }
 
   var dashboardCustomerVisibilityCache = Object.create(null);
   function dashboardVisibleCustomerById(cid){
@@ -80,6 +85,9 @@
        can clip it. Its bottom edge stops at the tab bar, so the bar is never dimmed. */
     const overlay = root.querySelector('.dash-qa-overlay');
     if (!overlay) return;
+    const dock=capsule.closest('.dash-quick-actions-dock');
+    if(!dock)return;
+    document.body.appendChild(dock);
 
     function haptic() {
       try { if (typeof navigator.vibrate === 'function') navigator.vibrate(10); } catch (_e) {}
@@ -153,6 +161,8 @@
     if (window.visualViewport) window.visualViewport.addEventListener('scroll', onScroll, { passive: true });
 
     global.__dashGlassCapsuleCleanup = function () {
+      dock.remove();
+      global.__dashGlassCapsuleCleanup=null;
       document.removeEventListener('click', onDocumentClick, true);
       document.documentElement.classList.remove('qa-menu-open');
       document.removeEventListener('keydown', onKeyDown);
@@ -166,7 +176,7 @@
      come from calculateAllCustomerActions() as-is. This function only
      looks up the customer's name (read-only) and renders the existing
      dashboard-block/ledger-row markup used elsewhere on this page. */
-  function todaysActionsHtml(ctx) {
+  function todaysActionsHtml(ctx,picks) {
     // Prefer unified queue; fall back to legacy customer-only actions.
     let items = [];
     try {
@@ -180,6 +190,15 @@
         });
       }
     } catch (e) { return ''; }
+    if(picks.length){
+      const lookup=new Map(picks.map(r=>[r.id,r]));
+      const seen=new Set(items.map(a=>a.customerId));
+      items=items.map(a=>SalesDesk.present(a,lookup.get(a.customerId)));
+      for(const row of picks)if(!seen.has(row.id)&&row.kind!=='review')items.push(SalesDesk.present(null,row));
+      const order=a=>a.type==='prospect'?2:a.actionType==='payment_followup'||a.urgency==='critical'?0:
+        lookup.get(a.customerId)?.kind==='due'?1:a.actionType==='investigate'?3:2;
+      items.sort((a,b)=>order(a)-order(b));
+    }
     if (!items.length) {
       return '<div class="dashboard-block">' +
         dashSectionHead(dashboardIcon('actions',20), 'کارهای پیشنهادی امروز', '', '') +
@@ -287,14 +306,13 @@
      the full Watch List (#/watches). Per-occurrence rendering now lives
      in js/views/watches.js (WatchesView / WatchDetailView), which reads
      the same existing public Watch API used below. */
-  function faDigits(n) {
-    return String(n).replace(/[0-9]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; });
-  }
-
-  function watchSummaryHtml(ctx) {
+  function watchSummaryHtml(ctx,picks) {
     var rows = [];
     try { rows = typeof getActiveWatchOccurrences === 'function' ? (getActiveWatchOccurrences() || []) : []; } catch (e) { rows = []; }
-    if (!rows.length) return '';
+    const active=picks.filter(r=>r.kind!=='review');
+    const preview='<div class="dashboard-block sd-preview">'+dashSectionHead(dashboardIcon('actions',20),'فروش و پیگیری','#/watches','مشاهده همه')+
+      '<a class="sd-lead" href="#/watches"><strong>'+enToFaDigits(active.length)+' مشتری برای اقدام</strong><div>'+esc(active.length?active[0].name+' · '+active[0].title:enToFaDigits(picks.length)+' مورد برای بررسی')+'</div></a></div>';
+    if (!rows.length) return preview;
     var allActiveCount = rows.length;   /* full count, before the top-2 slice */
     rows = rows.slice().sort(function (a, b) {
       var rank = { critical: 4, high: 3, medium: 2, low: 1 };
@@ -332,10 +350,10 @@
         '<span class="bp-dashboard-watch-reason">' + esc(body(o)) + '</span>' +
         '</span><span class="bp-dashboard-watch-severity bp-sev-' + esc(sev) + '">' + esc(sevLabel) + '</span></a>';
     }).join('');
-    return '<div class="dashboard-block bp-dashboard-watch-block">' +
-      dashSectionHead(dashboardIcon('actions',20), 'هشدارهای زودهنگام', '#/watches', 'همه ' + faDigits(total) + ' مورد') +
+    return preview+'<details class="sd-old"><summary>هشدارهای فعال · '+enToFaDigits(total)+'</summary><div class="dashboard-block bp-dashboard-watch-block">' +
+      dashSectionHead(dashboardIcon('actions',20), 'هشدارهای زودهنگام', '#/watches?filter=all', 'همه ' + enToFaDigits(total) + ' مورد') +
       '<div class="bp-dashboard-watch-list">' + cards + '</div>' +
-      '</div>';
+      '</div></details>';
   }
 
   function dashboardAlertBar(ctx) {
@@ -404,7 +422,7 @@
     /* هر مورد یک ردیف کامل (iOS list row): متن راست، مقدار/توضیح کنار آن، فلش در انتها. */
     function row(href, count, label, meta, extraAttr) {
       return '<a class="bp-alert-row" href="' + href + '"' + (extraAttr || '') + '>' +
-        '<span class="bp-alert-row-text"><strong>' + faDigits(count) + '</strong> ' + label + '</span>' +
+        '<span class="bp-alert-row-text"><strong>' + enToFaDigits(count) + '</strong> ' + label + '</span>' +
         (meta ? '<span class="bp-alert-row-meta">' + meta + '</span>' : '') +
         '<span class="bp-alert-row-chev" aria-hidden="true"></span>' +
       '</a>';
@@ -452,7 +470,7 @@
     openSheet(
       '<h3>مشتریان نیازمند پیگیری</h3>' +
       '<div class="empty" style="padding:0 0 10px;text-align:right;font-size:.78rem;">' +
-        faDigits(att.count) + ' مشتری با مانده حداقل ۱۰ میلیون تومان و نیازمند بررسی پرداخت' +
+        enToFaDigits(att.count) + ' مشتری با مانده حداقل ۱۰ میلیون تومان و نیازمند بررسی پرداخت' +
       '</div>' +
       '<div class="bp-attention-list">' + rowsHtml + '</div>'
     );
@@ -494,9 +512,9 @@
     } catch (e) {}
     return '<div class="dashboard-block bp-dashboard-snapshot"><div class="dashboard-block-head"><div class="dash-section-label"><span class="dash-section-ico" aria-hidden="true">' + dashboardIcon('summary',20) + '</span><span>خلاصه امروز</span></div></div>' +
       '<div class="bp-dashboard-snapshot-grid">' +
-      '<div class="bp-dashboard-snapshot-item"><span>فروش</span><strong>' + money(sales) + '</strong><small>' + faDigits(invoices) + ' فاکتور</small></div>' +
-      '<div class="bp-dashboard-snapshot-item"><span>ویزیت</span><strong>' + faDigits(visits) + '</strong><small>امروز</small></div>' +
-      '<div class="bp-dashboard-snapshot-item"><span>دریافتی</span><strong>' + money(received) + '</strong><small>امروز</small></div>' +
+      '<div class="bp-dashboard-snapshot-item"><span>فروش امروز</span><strong>' + toman(sales, true) + '</strong><small>' + enToFaDigits(invoices) + ' فاکتور · تومان</small></div>' +
+      '<div class="bp-dashboard-snapshot-item"><span>ویزیت</span><strong>' + enToFaDigits(visits) + '</strong><small>امروز</small></div>' +
+      '<div class="bp-dashboard-snapshot-item"><span>دریافت</span><strong>' + toman(received, true) + '</strong><small>تومان</small></div>' +
       '</div></div>';
   }
 
@@ -539,16 +557,6 @@
     const pct = Math.min(100, Math.max(0, rawPct));
     const capped = pct;
     const done = target > 0 && sales >= target;
-
-    function compactMoney(value) {
-      const n = Math.abs(Number(value) || 0);
-      if (n >= 1000000) {
-        const m = n / 1000000;
-        const text = Number.isInteger(m) ? String(m) : m.toFixed(1).replace(/\.0$/, '');
-        return enToFaDigits(text) + 'M';
-      }
-      return toman(n);
-    }
 
     /* فقط دکمهٔ آیکون قابل کلیک است؛ بقیهٔ نوار صرفاً نمایشی است. */
     function targetTitleHtml() {
@@ -608,9 +616,9 @@
       '</div>' +
       '<div class="bp-target-strip-body">' +
         '<div class="bp-target-meta">' +
-          '<span class="bp-target-meta-sales"><strong class="bp-target-strip-current">' + compactMoney(sales) + '</strong><span class="bp-target-strip-target"> / ' + compactMoney(target) + '</span> <small>تومان</small></span>' +
+          '<span class="bp-target-meta-sales"><strong class="bp-target-strip-current">' + toman(sales, true, target) + '</strong><span class="bp-target-strip-target"> از ' + toman(target, true) + '</span> <small class="num-unit">تومان</small></span>' +
           '<span class="bp-target-meta-pct"><strong>' + enToFaDigits(String(pct)) + '</strong><em>٪</em></span>' +
-          (done ? '<span class="bp-target-strip-congrats">آفرین!</span>' : '<span class="bp-target-meta-need">نیاز روزانه <strong>' + compactMoney(requiredDaily) + '</strong> ت</span>') +
+          (done ? '<span class="bp-target-strip-congrats">آفرین!</span>' : '<span class="bp-target-meta-need">نیاز روزانه <strong>' + toman(requiredDaily, true) + '</strong> <span class="num-unit">ت</span></span>') +
         '</div>' +
         '<div class="bp-target-capsule-row">' + capsuleHtml(pct) + '</div>' +
         '<div class="bp-target-foot">' +
@@ -656,7 +664,8 @@
   }
 
   function formatAmountForInput(value){
-    try { return Number(value).toLocaleString('fa-IR'); } catch(e) { return String(value || ''); }
+    if (value === null || value === undefined || String(value).trim() === '' || !isFinite(Number(value))) return '';
+    return toman(value);
   }
 
   async function renderInto(root, isStale, ctx) {
@@ -678,8 +687,10 @@
          Data sources, helpers, IDs, and event bindings are unchanged. */
      const alertBar = dashboardAlertBar(ctx);
     const todaySnapshot = todaySnapshotHtml(ctx);
-    const focusActions = todaysActionsHtml(ctx);
-    const watchSummary = watchSummaryHtml(ctx);
+    let picks=[];
+    try{picks=SalesDesk.current()}catch(e){console.error('sales',e)}
+    const focusActions = todaysActionsHtml(ctx,picks);
+    const watchSummary = watchSummaryHtml(ctx,picks);
     const namedOneOffConversions = namedOneOffConversionHtml();
     const activityInvoices = recentInvoicesHtml(ctx);
     const activityVisits = recentVisitsHtml();
@@ -693,11 +704,11 @@
 
     root.innerHTML =
       '<div class="dashboard-shell">' +
-      '<div class="dashboard-eyebrow">مرکز فرماندهی روزانه</div>' +
+      '<div class="dayline"><time>'+esc(document.getElementById('header-date')?.dataset?.fullText || new Intl.DateTimeFormat('fa-IR',{weekday:'long',day:'numeric',month:'long'}).format(new Date()))+'</time><span id="network-status" role="status">'+(navigator.onLine?'متصل':'آفلاین')+'</span></div>' +
+      todaySnapshot +
       alertBar +
       namedOneOffConversions +
       commitmentsGroupHtml() +
-      todaySnapshot +
       targetHtml(metrics) +
 
       /* A — Today's Focus */
@@ -772,8 +783,8 @@
     var cards=candidates.map(function(row){
       var c=row.customer;
       return '<article class="named-oneoff-card">'+
-        '<div class="named-oneoff-main"><strong>'+esc(c.name||'—')+'</strong><span>'+faDigits(row.count)+' فاکتور معتبر ثبت‌شده</span></div>'+
-        '<p>این شخص تاکنون '+faDigits(row.count)+' فاکتور خرید داشته است. آیا می‌خواهی او را به مشتریان اضافه کنی؟</p>'+
+        '<div class="named-oneoff-main"><strong>'+esc(c.name||'—')+'</strong><span>'+enToFaDigits(row.count)+' فاکتور معتبر ثبت‌شده</span></div>'+
+        '<p>این شخص تاکنون '+enToFaDigits(row.count)+' فاکتور خرید داشته است. آیا می‌خواهی او را به مشتریان اضافه کنی؟</p>'+
         '<div class="named-oneoff-actions"><button type="button" data-oneoff-convert="'+esc(c.id)+'">تکمیل اطلاعات و تبدیل به مشتری</button><button type="button" class="secondary" data-oneoff-defer="'+esc(c.id)+'">فعلاً نه، بعداً یادآوری شود</button></div>'+
       '</article>';
     }).join('');
@@ -876,6 +887,7 @@
     if (typeof ViewHost !== 'undefined' && ViewHost.setRefresh) refreshToken = ViewHost.setRefresh(refreshDashboard);
     return function unmount() {
       cancelled = true;
+      if(global.__dashGlassCapsuleCleanup)global.__dashGlassCapsuleCleanup();
       if (typeof ViewHost !== 'undefined' && ViewHost.clearRefresh) ViewHost.clearRefresh(refreshToken);
       refreshToken = null;
       if (nav) nav.style.display = '';
@@ -896,10 +908,10 @@
       var cards=groups.map(function(g){
         var reviewHint=g.invoices.length>1 ? '<p class="named-oneoff-migration-warning">همهٔ فاکتورهای دارای این نام دقیق به یک حساب منتقل می‌شوند؛ فقط در صورت تأیید تعلق آن‌ها به یک شخص ادامه دهید.</p>' : '';
         var allocated=(g.unlinkedPayments||0)+(g.unlinkedChecks||0);
-        var allocatedHint=allocated ? '<span>'+faDigits(g.unlinkedPayments||0)+' پرداخت و '+faDigits(g.unlinkedChecks||0)+' چک بدون invoiceId با تخصیص مشخص</span>' : '';
+        var allocatedHint=allocated ? '<span>'+enToFaDigits(g.unlinkedPayments||0)+' پرداخت و '+enToFaDigits(g.unlinkedChecks||0)+' چک بدون invoiceId با تخصیص مشخص</span>' : '';
         var options='<option value="">انتخاب حساب مقصد…</option>'+(g.existingCustomers||[]).map(function(c){return '<option value="existing:'+esc(c.id)+'">حساب موجود: '+esc(c.name)+' · مانده '+toman(c.balance)+' ت'+(c.phone?' · '+esc(c.phone):'')+'</option>';}).join('')+'<option value="new">ساخت حساب مستقل جدید</option>';
         var state=g.blockedReason ? '<p class="named-oneoff-migration-warning">'+esc(g.blockedReason)+'</p>' : '<div class="named-oneoff-migration-target"><select data-oneoff-target="'+esc(g.key)+'">'+options+'</select><button type="button" class="named-oneoff-migrate-btn" data-oneoff-migrate="'+esc(g.key)+'">تأیید و انتقال</button></div>';
-        return '<article class="named-oneoff-migration-row"><div><strong>'+esc(g.name)+'</strong><span>'+faDigits(g.invoices.length)+' فاکتور · '+faDigits(g.linkedPayments)+' پرداخت متصل · '+faDigits(g.linkedChecks)+' چک متصل</span>'+allocatedHint+reviewHint+'</div>'+state+'</article>';
+        return '<article class="named-oneoff-migration-row"><div><strong>'+esc(g.name)+'</strong><span>'+enToFaDigits(g.invoices.length)+' فاکتور · '+enToFaDigits(g.linkedPayments)+' پرداخت متصل · '+enToFaDigits(g.linkedChecks)+' چک متصل</span>'+allocatedHint+reviewHint+'</div>'+state+'</article>';
       }).join('');
       return '<section class="dashboard-block named-oneoff-migration"><div class="dashboard-block-head"><div class="named-oneoff-migration-heading"><span class="named-oneoff-migration-tab">سوابق قدیمی</span><span class="named-oneoff-migration-caption">منطبق با نام جست‌وجوشده</span></div></div><div class="named-oneoff-migration-list">'+cards+'</div></section>';
     },

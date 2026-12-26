@@ -85,11 +85,12 @@
     return enToFaDigits(String(n));
   }
   function faNum(n, maxFrac) {
-    return Number(n || 0).toLocaleString('fa-IR', { maximumFractionDigits: maxFrac == null ? 1 : maxFrac });
+    return Number(n || 0).toLocaleString('fa-IR', { maximumFractionDigits: maxFrac == null ? 1 : maxFrac }).replace(/,/g,'٬').replace(/\./g,'٫');
   }
   /** {num, unit} — hero shows a big number with a small unit. */
   function splitBig(n) {
-    const v = Math.round(Number(n) || 0);
+    if(!Number.isFinite(Number(n))||n==null)return "نامشخص";
+    const v = Math.round(Number(n));
     const a = Math.abs(v);
     if (a >= 1e9) return { num: faNum(v / 1e9, 2), unit: 'میلیارد تومان' };
     if (a >= 1e6) return { num: faNum(v / 1e6, 1), unit: 'میلیون تومان' };
@@ -97,7 +98,8 @@
   }
   /** Compact one-line money for bars / stats. */
   function compact(n) {
-    const v = Math.round(Number(n) || 0);
+    if(!Number.isFinite(Number(n))||n==null)return "نامشخص";
+    const v = Math.round(Number(n));
     const a = Math.abs(v);
     if (a >= 1e9) return faNum(v / 1e9, 2) + ' میلیارد';
     if (a >= 1e6) return faNum(v / 1e6, 1) + ' میلیون';
@@ -161,7 +163,7 @@
       items.forEach(function (it) {
         const lineNet = (it.qty || 0) * (it.price || 0) - (it.discount || 0);
         const alloc = subtotal > 0 ? (invDisc * lineNet) / subtotal : 0;
-        const profit = ((it.price || 0) - (it.buyPrice || 0)) * (it.qty || 0) - (it.discount || 0) - alloc;
+        const profit = ((it.price || 0) - (it.buyPrice==null?NaN:Number(it.buyPrice))) * (it.qty || 0) - (it.discount || 0) - alloc;
         const sales = lineNet - alloc;
         const k = it.productId || it.name;
         if (!map[k]) map[k] = { productId: it.productId, name: it.name || '—', sales: 0, profit: 0, qty: 0 };
@@ -201,7 +203,7 @@
   function periodInvoiceGrossProfit(invoices) {
     return invoices.reduce(function (sum, inv) {
       const itemsProfit = (inv.items || []).reduce(function (a, it) {
-        return a + ((it.price || 0) - (it.buyPrice || 0)) * (it.qty || 0) - (it.discount || 0);
+        return a + ((it.price || 0) - (it.buyPrice==null?NaN:Number(it.buyPrice))) * (it.qty || 0) - (it.discount || 0);
       }, 0);
       return sum + itemsProfit - invoiceDiscountAmount(inv);
     }, 0);
@@ -430,7 +432,8 @@
         const d = new Date(reportRange.from + 'T00:00:00');
         d.setDate(d.getDate() + i);
         const iso = isoOfLocalDate(d);
-        pts.push({ label: fa(d.getDate()), title: faDate(iso), value: byDay[iso] || 0 });
+        const jj = isoToJalali(iso);
+        pts.push({ label: fa(jj ? jj[2] : d.getDate()), title: faDate(iso), value: byDay[iso] || 0 });
       }
       return { points: pts, hasPrev: false };
     }
@@ -664,7 +667,8 @@
 
   function trendHtml(trend) {
     chartState = null;
-    if (!trend || trend.points.length < 2) return '';
+    if (!trend) return '';
+    if (trend.points.length < 2) return '<div class="rp-note">برای مشاهدهٔ روند، حداقل دو روز لازم است.</div>';
     const pts = trend.points;
     const n = pts.length;
     let max = 0;
@@ -732,6 +736,9 @@
     chartState = { n: n, points: pts, max: max, X0: X0, X1: X1, Y0: Y0, Y1: Y1, step: step };
 
     const last = pts[n - 1];
+    /* Readout starts on the peak (not today), so it does not sit on the Y-axis label. */
+    const peakIdx = pts.reduce(function (bi, p, i, a) { return p.value > a[bi].value ? i : bi; }, n - 1);
+    const peak = pts[peakIdx];
     const labelIdx =
       n <= 7
         ? pts.map(function (_, i) {
@@ -754,9 +761,9 @@
         : '') +
       '</div>' +
       '<div class="rp-readout" id="rp-readout" aria-live="polite" aria-atomic="true"><span class="rp-readout-title">' +
-      esc(last.title) +
+      esc(peak.title) +
       '</span><span class="rp-readout-val">' +
-      fullToman(last.value) +
+      fullToman(peak.value) +
       '</span></div>' +
       '<div class="rp-chart" id="rp-chart" role="group" tabindex="0" aria-label="نمودار تعاملی روند فروش. برای جابه‌جایی بین روزها از کلیدهای جهت‌دار استفاده کنید." aria-controls="rp-readout">' +
       '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' +
@@ -812,9 +819,14 @@
       const pr = prevByKey[key];
       const model = describeNetChange(profitNow, pr ? pr.profit : 0, opts.label);
       const short = model.text.replace(/ نسبت به .*$/, '').split('؛')[0];
-      return ' · <span class="rp-delta' + (model.cls ? ' ' + model.cls : '') + '">' + (model.arrow || '') + esc(short) + '</span>';
+      const arrow = model.arrow ? '<span dir="ltr" style="unicode-bidi:isolate">' + model.arrow + '</span> ' : '';
+      return ' · <span class="rp-delta' + (model.cls ? ' ' + model.cls : '') + '">' + arrow + esc(short) + '</span>';
     };
     const byProfit = reportProductSort === 'profit';
+    /* Bar base: total profit in profit mode, period sales in sales mode. */
+    const profitBase = byProfit
+      ? profit.rows.reduce(function (s, r) { return s + Math.max(0, r.profit || 0); }, 0)
+      : (opts.total || 0);
     let list;
     let key;
     if (byProfit) {
@@ -844,8 +856,10 @@
       list
         .map(function (p) {
           const w = Math.max(3, Math.round((Math.abs(p[key]) / max) * 100));
+          const base = profitBase > 0 ? profitBase : max;
+          const share = faNum((Math.abs(p[key]) / base) * 100, 1) + '٪';
           const margin = p.margin === null || p.margin === undefined ? '—' : faNum(p.margin, 1) + '٪';
-          const sub = 'سود ' + compact(p.profit) + ' · حاشیه ' + margin;
+          const sub = (byProfit ? 'سهم ' + share + ' از سود' : 'سهم ' + share + ' از فروش دوره') + ' · سود ' + compact(p.profit) + ' · حاشیه ' + margin;
           const delta = deltaText(p.key || p.productId || p.name, p.profit);
           return (
             '<div class="rp-bar">' +
@@ -884,7 +898,7 @@
             return (
               '<a class="rp-row rp-link" href="#/customer?id=' +
               encodeURIComponent(x.c.id) +
-              '"><span class="rp-rank">' +
+              '"><span class="rp-rank" aria-label="رتبه ' + fa(idx + 1) + '">' +
               fa(idx + 1) +
               '</span><span class="rp-row-main"><span class="rp-row-title">' +
               esc(x.c.name) +
@@ -1083,6 +1097,94 @@
   /* ------------------------------------------------------------------ */
   /* Page body                                                           */
   /* ------------------------------------------------------------------ */
+  // Read-only management dashboard. Period flows and current exposure are separate.
+  let analysisMode='flow';
+  function management({invsPeriod,periodSales,returnsTotal,periodNetProfit,byMethod,received,vs,now,prevTest,comparison,low,negative,zero,debtorRows}){
+    const net=periodSales-returnsTotal;
+    const pct=(n,d)=>d>0&&Number.isFinite(n)?faNum(n*100/d,1)+'٪':'—';
+    const cash=n=>Number.isFinite(n)?fullToman(n):'نامشخص';
+    const buyers=new Map(), baseline=new Map(), daily=new Map();
+    const customers=new Map(data.customers.map(c=>[c.id,c]));
+    const put=(map,i)=>{
+      if(!customers.has(i.customerId))return;
+      const row=map.get(i.customerId)||{count:0,sum:0};
+      row.count++;row.sum+=Number(i.total);map.set(i.customerId,row);
+    };
+    const point=date=>{
+      const key=key10(date);
+      if(!daily.has(key))daily.set(key,[0,0]);
+      return daily.get(key);
+    };
+    for(const i of invsPeriod){put(buyers,i);point(i.date)[0]+=Number(i.total)}
+    for(const p of data.payments||[]){
+      if(p&&Object.hasOwn(byMethod,p.method)&&dateInPeriod(p.date,reportPeriod,now))point(p.date)[1]+=Number(p.amount);
+    }
+    if(prevTest)for(const i of data.invoices)if(prevTest(i.date))put(baseline,i);
+    const ranked=[...buyers].sort((a,b)=>b[1].sum-a[1].sum);
+    const absent=[...baseline].filter(([id])=>!buyers.has(id)&&customers.get(id).active!==false&&!customers.get(id).oneOff).sort((a,b)=>b[1].sum-a[1].sum);
+    const repeat=ranked.filter(([,r])=>r.count>1).length;
+    const link=(id,value,sub)=>'<a class="bi-link" href="#/customer?id='+encodeURIComponent(id)+'"><span>'+esc(customers.get(id)?.name||'—')+'<small>'+sub+'</small></span><b>'+cash(value)+'</b></a>';
+    const stat=(l,v)=>'<div><small>'+l+'</small><strong>'+v+'</strong></div>';
+    const stats='<div class="bi-stats">'+stat('فروش پس از مرجوعی',cash(net))+stat('حاشیه سود فاکتورها',pct(periodNetProfit,net))+stat('سهم مرجوعی از فروش',pct(returnsTotal,periodSales))+stat('ویزیت منجر به فاکتور',pct(vs.linked,vs.visits))+'</div>';
+    const days=[...daily.keys()].sort();
+    const checks=(data.checks||[]).filter(c=>c.status==='pending'&&c.dueDate&&key10(c.dueDate)<=isoOfLocalDate(now)).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
+    const action=(path,label,v)=>'<a class="bi-link" href="#/'+path+'"><span>'+label+'</span><b>'+v+' ‹</b></a>';
+    const debt=debtorRows.slice(0,3).reduce((s,r)=>s+r.t.balance,0);
+    const risk='<section class="bi-box"><h3>پیگیری امروز</h3><small>وضعیت فعلی · مستقل از بازهٔ بالا</small>'+
+      action('checks','چک باز تا امروز · '+fa(checks.length)+' فقره',cash(checks.reduce((s,c)=>s+Number(c.amount),0)))+
+      action('inventory','موجودی منفی، صفر یا کم',fa(negative.length+zero.length+low.length)+' کالا')+
+      '<details><summary>بدهی '+fa(Math.min(3,debtorRows.length))+' بدهکار اول · '+cash(debt)+'</summary>'+debtorRows.slice(0,3).map(x=>link(x.c.id,x.t.balance,'مانده فعلی')).join('')+'</details></section>';
+    const follow=prevTest?'<details class="bi-box"><summary>خریداران بدون خرید مجدد · '+fa(absent.length)+'</summary><small>مشتری فعال با خرید در '+esc(comparison.label)+' و بدون فاکتور در بازه جاری. مبالغ متعلق به دوره مقایسه هستند.</small>'+absent.slice(0,10).map(([id,r])=>link(id,r.sum,fa(r.count)+' فاکتور قبلی')).join('')+(absent.length>10?'<small>۱۰ مورد اول بر اساس مبلغ</small>':'')+'</details>':'';
+    const methods=[['نقد',byMethod.cash],['کارت',byMethod.card],['انتقال',byMethod.transfer]];
+    const bars=(rows,total,format=cash)=>rows.map(([title,n])=>'<div class="bi-bar"><span>'+title+'</span><b>'+format(n)+' · '+pct(n,total)+'</b><i><em style="width:'+Math.min(100,total>0?n*100/total:0)+'%"></em></i></div>').join('');
+    // Count each product once per invoice, even if split across several FIFO lots.
+    const penetration=new Map();
+    for(const inv of invsPeriod){
+      const seen=new Set();
+      for(const line of inv.items||[]){
+        const key=line.productId||line.name;
+        if(!key||seen.has(key)||!(Number(line.qty)>0))continue;
+        seen.add(key);
+        const row=penetration.get(key)||{label:line.name||'بدون نام',count:0};
+        row.count++;
+        penetration.set(key,row);
+      }
+    }
+    const leaders=[...penetration.values()].sort((a,b)=>b.count-a.count).slice(0,5);
+    const sections={
+      basket:'<h3>کالاهای پرتکرار در سبد خرید</h3><small>سهم از '+fa(invsPeriod.length)+' فاکتور فروش، پیش از مرجوعی. هر کالا در هر فاکتور یک بار شمرده می‌شود.</small>'+(leaders.length?bars(leaders.map(r=>[esc(r.label),r.count]),invsPeriod.length,n=>fa(n)+' فاکتور'):'<p>کالایی ثبت نشده است.</p>'),
+      flow:'<h3>فروش و دریافتی</h3><small>روزهای دارای تراکنش · از راست به چپ</small>',
+      customers:'<h3>تمرکز فروش</h3><p>'+fa(buyers.size)+' حساب خریدار · '+fa(repeat)+' حساب با چند فاکتور</p>'+(ranked.length&&periodSales>0?'<p>سهم '+fa(Math.min(3,ranked.length))+' خریدار اول از فروش · '+pct(ranked.slice(0,3).reduce((s,r)=>s+r[1].sum,0),periodSales)+'</p>':'')+'<small>سهم از مبلغ فاکتورها، پیش از مرجوعی</small>'+ (ranked.length?bars(ranked.slice(0,5).map(([id,r])=>[esc(customers.get(id).name),r.sum]),periodSales):'<p>خریدی ثبت نشده است.</p>'),
+      methods:'<h3>ترکیب دریافتی‌ها</h3><p>'+cash(received)+'</p>'+bars(methods,received)+'<small>بر اساس تاریخ دریافت، بدون چک و تخفیف. شامل وصول بدهی‌های قدیمی هم می‌شود.</small>'
+    };
+    function paint(box){
+      const target=box.querySelector('.bi-panel');
+      box.querySelectorAll('[data-bi]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.bi===analysisMode)));
+      target.innerHTML=sections[analysisMode];
+      if(analysisMode!=='flow')return;
+      if(!days.length){target.innerHTML+='<p>فروش یا دریافتی ثبت نشده است.</p>';return}
+      const step=Math.ceil(days.length/8),groups=[];
+      for(let j=0;j<days.length;j+=step){
+        const part=days.slice(j,j+step);
+        const label=faDate(part[0])+(part.length>1?' تا '+faDate(part.at(-1)):'');
+        groups.push({label,values:[0,1].map(k=>part.reduce((s,d)=>s+daily.get(d)[k],0))});
+      }
+      const max=Math.max(1,...groups.flatMap(g=>g.values));
+      target.innerHTML+='<div class="bi-chart">'+groups.map((g,i)=>'<button type="button" data-point="'+i+'" aria-label="'+esc(g.label+' · فروش '+cash(g.values[0])+' · دریافتی '+cash(g.values[1]))+'">'+g.values.map(n=>'<i style="height:'+100*n/max+'%"></i>').join('')+'</button>').join('')+'</div><div class="bi-axis"><span>'+faDate(days[0])+'</span><span>'+(days.length>1?faDate(days.at(-1)):'')+'</span></div><div class="bi-read" aria-live="polite"></div>';
+      function select(i){
+        const g=groups[i];
+        target.querySelectorAll('[data-point]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.point===i)));
+        target.querySelector('.bi-read').innerHTML='<small>'+esc(g.label)+'</small><div>فروش <b>'+cash(g.values[0])+'</b></div><div>دریافتی <b>'+cash(g.values[1])+'</b></div>';
+      }
+      target.querySelectorAll('[data-point]').forEach(b=>b.onclick=()=>select(+b.dataset.point));
+      select(groups.length-1)
+    }
+    return {html:'<div class="bi-wrap">'+stats+'<section class="bi-box"><div class="bi-switch">'+[['flow','روند'],['customers','خریداران'],['basket','سبد خرید'],['methods','دریافتی']].map(([id,t])=>'<button type="button" data-bi="'+id+'">'+t+'</button>').join('')+'</div><div class="bi-panel"></div></section>'+follow+risk+'<details class="bi-note"><summary>مبنای محاسبه شاخص‌ها</summary>حاشیه، سود محاسبه‌شدهٔ فاکتورها پس از برگشت و تخفیف تقسیم بر فروش پس از مرجوعی است. هزینه‌های عملیاتی کسر نشده‌اند. مرجوعی با تاریخ ثبت برگشت محاسبه می‌شود. ویزیت مرتبط حتی با فاکتور بعدی شمارش می‌شود. خط تیره یعنی مبنای کافی وجود ندارد. هر جفت ستون از یک مقیاس مشترک استفاده می‌کند. برای دیدن مبلغ روی آن بزنید.</details></div>',bind(box){
+      box.querySelectorAll('[data-bi]').forEach(b=>b.onclick=()=>{analysisMode=b.dataset.bi;paint(box)});
+      paint(box)
+    }};
+  }
+
   function renderBody() {
     const body = document.getElementById('reports-body');
     if (!body) return;
@@ -1093,7 +1195,7 @@
       return dateInPeriod(i.date, reportPeriod, now);
     });
     const periodSales = invsPeriod.reduce(function (s, i) {
-      return s + (i.total || 0);
+      return s + Number(i.total);
     }, 0);
     const periodCount = invsPeriod.length;
     const periodAvg = periodCount ? periodSales / periodCount : 0;
@@ -1128,7 +1230,7 @@
 
 
     const returnsTotal = returns.reduce(function (s, p) {
-      return s + (p.amount || 0);
+      return s + Number(p.amount);
     }, 0);
 
     const g = globalTotals();
@@ -1138,14 +1240,14 @@
     (data.payments || []).forEach(function (p) {
       if (!p || !Object.prototype.hasOwnProperty.call(byMethod, p.method)) return;
       if (!dateInPeriod(p.date, reportPeriod, now)) return;
-      byMethod[p.method] += p.amount || 0;
+      byMethod[p.method] += Number(p.amount);
     });
     const received = byMethod.cash + byMethod.card + byMethod.transfer;
 
     const trend = buildTrend(reportPeriod, now, invsAll);
     const prevSum = reportPeriod === 'range' && reportRange
       ? invsAll.filter(function (i) { return inRange(i.date, prevRangeOf(reportRange)); })
-          .reduce(function (s, i) { return s + (i.total || 0); }, 0)
+          .reduce(function (s, i) { return s + Number(i.total); }, 0)
       : null;
     const cmp = periodCount ? salesComparison(reportPeriod, now, periodSales, trend, prevSum) : null;
 
@@ -1185,11 +1287,12 @@
     const ctx = document.getElementById('rp-context');
     if (ctx) ctx.textContent = contextText(reportPeriod, now, !!cmp);
 
+    const bi=management({invsPeriod,periodSales,returnsTotal,periodNetProfit,byMethod,received,vs,now,prevTest,comparison,low,negative,zero,debtorRows:debtors});
     body.innerHTML =
-      heroHtml(periodSales, periodCount, periodAvg, cmp) +
+      heroHtml(periodSales, periodCount, periodAvg, cmp) + bi.html +
       (periodCount ? trendHtml(trend) : '') +
       snapshotHtml(periodCount, periodAvg, periodNetProfit, returnsTotal, periodReceipts, comparison) +
-      (periodCount ? topProductsHtml(topProd, profitRes, { prev: prevProfitRes, label: prevLabel, all: reportProductsAll }) : '') +
+      (periodCount ? topProductsHtml(topProd, profitRes, { prev: prevProfitRes, label: prevLabel, all: reportProductsAll, total: periodSales }) : '') +
       customersHtml(periodCount ? topCust : [], netSales, debtors.length, g.customerDebt) +
       collectionsHtml(received, byMethod, debtors.length, g.customerDebt, topDebtors) +
       inventoryHtml(inventoryValue(), low, zero, negative) +
@@ -1197,6 +1300,7 @@
       financialHtml(g, received, topSuppliers) +
       linksHtml();
 
+    bi.bind(body.querySelector(".bi-wrap"));
     if (!periodCount) chartState = null;
   }
 
