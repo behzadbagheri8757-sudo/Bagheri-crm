@@ -24,6 +24,7 @@
     pending: null,            // آخرین درخواست باز شدن که در حین closing رسیده
     detent: 'compact', offset: 0, compactPx: 0, drag: null,
     locked: false, scrollY: 0,
+    prevBodyOverscroll: '', prevDocOverscroll: '', // بند ب-۴: حفظ مقدار inline قبلی هنگام قفل صفحه.
     pushed: false,            // entry تاریخچه‌ای که برای شیت باز ساخته‌ایم
     closeAnimDone: true,      // انیمیشن بسته‌شدن تمام شده؟
     backDone: true,           // popstate ما رسیده (یا لازم نبود)؟
@@ -39,6 +40,9 @@
     S.locked = true;
     S.scrollY = global.scrollY || global.pageYOffset || 0;
     var b = document.body, de = document.documentElement;
+    // بند ب-۴: پیش از قفل، مقدار inline قبلی overscroll را برای بازیابی دقیق نگه می‌داریم.
+    S.prevBodyOverscroll = b.style.overscrollBehavior || '';
+    S.prevDocOverscroll = de.style.overscrollBehavior || '';
     b.style.position = 'fixed';
     b.style.top = (-S.scrollY) + 'px';
     b.style.left = '0';
@@ -57,8 +61,9 @@
     b.style.left = '';
     b.style.right = '';
     b.style.width = '';
-    b.style.overscrollBehavior = '';
-    de.style.overscrollBehavior = '';
+    // بند ب-۴: به‌جای reset، مقدار قبلی صفحه را عیناً برمی‌گردانیم.
+    b.style.overscrollBehavior = S.prevBodyOverscroll;
+    de.style.overscrollBehavior = S.prevDocOverscroll;
     global.scrollTo(0, S.scrollY || 0);
   }
 
@@ -157,7 +162,7 @@
   }
 
   /* ---------- gesture شیت: کشیدن از هر نقطه، با اولویت اسکرول محتوا ---------- */
-  var DRAG_SLOP = 8;
+  var DRAG_SLOP = 12; // بند الف-۵-۱: حذف حساسیت بیش‌ازحد به حرکت مورب انگشت.
 
   function bodyCanScroll() {
     return !!(S.bodyEl && S.bodyEl.scrollHeight > S.bodyEl.clientHeight + 1);
@@ -166,6 +171,11 @@
   function onSheetDown(e) {
     if (S.state !== 'open') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // بند الف-۵-۱: pointer قبلیِ رهاشده را پاک کن تا ژست جدید مسدود نماند.
+    if (S.drag && S.drag.id !== e.pointerId) {
+      S.drag = null;
+      S.sheet.classList.remove('is-dragging');
+    }
     if (S.drag) return;
     var target = e.target;
     S.drag = {
@@ -300,7 +310,8 @@
     root.className = 'ds-root is-closed';
     root.innerHTML =
       '<div class="ds-scrim" aria-hidden="true"></div>' +
-      '<section class="ds-sheet" data-detent="compact" role="dialog" aria-modal="false" aria-label="پنجره">' +
+      // بند ب-۳: sheet به‌عنوان fallback فوکوس‌پذیر برای header بدون عنوان.
+      '<section class="ds-sheet" data-detent="compact" role="dialog" aria-modal="false" aria-label="پنجره" tabindex="-1">' +
         '<div class="ds-frame">' +
           '<div class="ds-handle-zone"><div class="ds-handle" aria-hidden="true"></div></div>' +
           '<div class="ds-head">' +
@@ -419,9 +430,12 @@
   }
 
   function focusTitle() {
-    if (!S.titleEl) return;
-    S.sheet.classList.toggle('ds-no-ring', !S.kbd);   // لمسی: بدون حلقه؛ کیبوردی: حلقه می‌ماند
-    try { S.titleEl.focus({ preventScroll: true }); } catch (_) {}
+    // بند ب-۱: عنوان معمولاً h3 و غیرقابل focus است؛ sheet نقش fallback قابل focus دارد.
+    var target = S.titleEl || S.sheet;
+    if (!target) return;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    S.sheet.classList.toggle('ds-no-ring', !S.kbd);
+    try { target.focus({ preventScroll: true }); } catch (_) {}
   }
 
   /* ---------- انتقال‌ها: open / replaceContent / show / close / settle ---------- */
@@ -525,6 +539,9 @@
     clearTimeout(S.backTimer);
     S.state = 'closed';
     clearContent();
+    // بند ب-۲: کلاس‌های گذار پس از بسته‌شدن کامل روی sheet و root باقی نمانند.
+    S.sheet.classList.remove('is-animating');
+    S.root.classList.remove('is-animating');
     sync();
     var next = S.pending;
     S.pending = null;

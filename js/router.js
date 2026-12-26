@@ -119,8 +119,7 @@
      an older/newer entry with whatever navSeq it was tagged with. */
   let navSeq = 0;
   let lastSeq = 0;
-  let activeGhost = null;
-  let activeGhostTimer = null;
+  let motions = [];
   let lastCommittedHash = '';
   let suppressHashchange = false;
   let allowHashchange = false;
@@ -170,59 +169,9 @@
     }
   }
 
-  /* Cancel/remove any in-flight route-ghost (Navigation Motion Patch).
-     Called at the start of every resolve() so rapid navigation never
-     accumulates ghost layers, timers, or leaves a stale one on screen —
-     see spec section 5 (Transition Interruption). */
-  function clearActiveGhost() {
-    if (activeGhostTimer) {
-      clearTimeout(activeGhostTimer);
-      activeGhostTimer = null;
-    }
-    if (activeGhost) {
-      try { activeGhost.remove(); } catch (e) {}
-      activeGhost = null;
-    }
-  }
-
-  /* Snapshot the outgoing page (a static HTML clone, not the live node) so
-     it can keep appearing to slide away while the router destroys/replaces
-     the real #main underneath for the incoming route. Purely decorative:
-     aria-hidden + inert + pointer-events:none, cleaned up automatically. */
-  function createRouteGhost(main, direction, prevCanvasWhite) {
-    try {
-      const rect = main.getBoundingClientRect();
-      if (!rect.width || !rect.height) return null;
-      const ghost = document.createElement('div');
-      ghost.className = 'route-ghost ' + (direction === 'forward' ? 'route-ghost-under' : 'route-ghost-over') +
-        (prevCanvasWhite ? ' route-ghost-canvas-white' : '');
-      ghost.setAttribute('aria-hidden', 'true');
-      try { ghost.inert = true; } catch (e) {}
-      ghost.style.top = rect.top + 'px';
-      ghost.style.left = rect.left + 'px';
-      ghost.style.width = rect.width + 'px';
-      ghost.style.height = rect.height + 'px';
-      // The snapshot wraps the outgoing content in #main so the page's #main-scoped
-      // CSS still applies to the copy (it sits outside the live #main, so without this
-      // the copy painted unstyled, e.g. a raw black chart and bare cards).
-      // Rebuild the snapshot as a <main> with the same classes, so element/ID-scoped
-      // page CSS keeps applying to the copy.
-      const snapMain = document.createElement('main');
-      snapMain.className = String(main.className || '').replace(/route-[\w-]+/g, '').trim();
-      snapMain.innerHTML = main.innerHTML;
-      ghost.appendChild(snapMain);
-      // Strip ids from the clone: it briefly coexists with the live #main,
-      // and it must never be an addressable duplicate of anything real.
-      try {
-        var idEls = ghost.querySelectorAll('[id]');
-        for (var i = 0; i < idEls.length; i++) { idEls[i].removeAttribute('id'); }
-      } catch (e) {}
-      snapMain.id = 'main';
-      document.body.appendChild(ghost);
-      return ghost;
-    } catch (e) {
-      return null;
-    }
+  function routeTargets(main) {
+    var t = document.getElementById('page-title');
+    return t ? [main, t] : [main];
   }
 
   // Canvas background hook (iOS 26 two-tier patch). Independent of the
@@ -236,6 +185,14 @@
       var isWhite = WHITE_CANVAS_ROUTES.indexOf(path) !== -1;
       root.classList.remove('vg-canvas-white', 'vg-canvas-grouped');
       root.classList.add(isWhite ? 'vg-canvas-white' : 'vg-canvas-grouped');
+    } catch (e) { /* ignore */ }
+  }
+
+  /* Header geometry (expanded vs condensed) is derived from window.scrollY.
+     Any code that changes scroll must re-sync it in the same task. */
+  function syncHeaderToScroll() {
+    try {
+      if (typeof global.updateHeaderCondensedState === 'function') global.updateHeaderCondensedState();
     } catch (e) { /* ignore */ }
   }
 
@@ -256,10 +213,6 @@
       }
       const hash = location.hash || '#/';
       const { path, params } = parseHash();
-      // Snapshot the OUTGOING canvas before applyCanvasClass() swaps it, so
-      // the ghost can keep painting the background it was captured on.
-      let prevCanvasWhite = false;
-      try { prevCanvasWhite = document.documentElement.classList.contains('vg-canvas-white'); } catch (e) {}
       applyCanvasClass(path);
       const handler = routes.get(path);
 
@@ -310,24 +263,13 @@
       saveHashScroll(hash, saved);
 
       const main = document.getElementById('main');
+      const add=document.getElementById('fab');
+      const labels={products:'کالا',customers:'مشتری',invoices:'فاکتور',suppliers:'تأمین‌کننده',visits:'ویزیت',checks:'چک',payments:'دریافت',prospects:'فروشگاه',inventory:'سند انبار'};
+      if(add)add.setAttribute('aria-label','افزودن '+(labels[location.hash.split(/[/?]/)[1]]||'رکورد'));
       const shouldAnimate = !!(handler && main && main.firstChild && direction !== 'none' && !reducedMotion);
 
-      // Cancel any transition still in flight before starting a new one —
-      // exactly one active ghost/animation at a time (spec section 5).
-      clearActiveGhost();
-      if (main) {
-        main.classList.remove('route-push-enter', 'route-pop-enter', 'route-anim-run');
-      }
-
-      // Snapshot the outgoing page BEFORE unmountCurrent()/mount touch the
-      // live #main — the ghost is a static clone, decoupled from the real
-      // node, so it keeps rendering correctly regardless of what happens
-      // to #main right afterward.
-      let ghost = null;
-      if (shouldAnimate) {
-        ghost = createRouteGhost(main, direction, prevCanvasWhite);
-      }
-
+      motions.forEach(m => m.cancel());
+      motions = [];
       unmountCurrent();
 
       if (!handler) {
@@ -342,11 +284,6 @@
       try {
         if (main) {
           main.setAttribute('aria-busy', 'true');
-          if (shouldAnimate) {
-            /* Set the starting off-screen transform BEFORE the incoming
-               view writes its content, so nothing flashes in place first. */
-            main.classList.add(direction === 'forward' ? 'route-push-enter' : 'route-pop-enter');
-          }
         }
         const result = handler(params);
         if (typeof result === 'function') currentCleanup = result;
@@ -361,56 +298,46 @@
       } finally {
         if (main) {
           main.removeAttribute('aria-busy');
-          if (shouldAnimate) {
-            /* Double rAF: guarantees the browser has actually painted the
-               off-screen starting transform before we flip to the animated
-               end-state, so the transition always has something to animate
-               from (single rAF can coalesce with the current frame). */
-            requestAnimationFrame(function () {
-              requestAnimationFrame(function () {
-                try { main.classList.add('route-anim-run'); } catch (e) {}
-                if (ghost) { try { ghost.classList.add('route-anim-run'); } catch (e) {} }
-              });
-            });
-            clearTimeout(resolve._transitionTimer);
-            resolve._transitionTimer = setTimeout(function () {
-              try { main.classList.remove('route-push-enter', 'route-pop-enter', 'route-anim-run'); } catch (e) {}
-            }, 340);
-            activeGhost = ghost;
-            activeGhostTimer = setTimeout(function () {
-              try { if (ghost) ghost.remove(); } catch (e) {}
-              if (activeGhost === ghost) { activeGhost = null; activeGhostTimer = null; }
-            }, 340);
-          } else if (ghost) {
-            // Defensive only: ghost is created solely when shouldAnimate.
-            try { ghost.remove(); } catch (e) {}
+        }
+        // Commit the new hash BEFORE restoring scroll. saveActiveScroll() keys
+        // its per-route position by lastCommittedHash; if this ran after the
+        // restore, the target's scroll (0) was written under the OUTGOING route
+        // and overwrote its saved position, so Back returned to the top.
+        lastCommittedHash = hash;
+        // Restore the target scroll SYNCHRONOUSLY, in this same task and before
+        // the first paint. Previously it ran two frames later, so the incoming
+        // page was mounted at the OUTGOING scroll offset and the header was
+        // sized from that offset (its expanded/condensed geometry depends on
+        // scrollY). Changing scroll and header state in one task means no frame
+        // ever shows the two disagreeing, and the header's height is final
+        // before the ghost is aligned to #main.
+        try {
+          window.scrollTo(0, saved);
+          saveActiveScroll(saved, false);
+        } catch (e) { /* ignore */ }
+        syncHeaderToScroll();
+        // Animate the incoming surface only. No cloned views or delayed class changes.
+        if (shouldAnimate && typeof main.animate === 'function') {
+          const x = direction === 'forward' ? -14 : 14;
+          for (const el of routeTargets(main)) {
+            motions.push(el.animate([
+              {opacity:.55,transform:'translate3d('+x+'px,0,0)'},
+              {opacity:1,transform:'translate3d(0,0,0)'}
+            ],{duration:195,easing:'cubic-bezier(.22,.74,.24,1)'}));
           }
         }
-        // The scroll position is restored one frame later (below), but the
-        // handler's setHeaderTitle() just sampled the OUTGOING page's scrollY.
-        // Write the header progress for the TARGET scroll now (same task,
-        // before first paint) so header and restored scroll agree at once.
-        try {
-          const hdr = document.querySelector('header');
-          if (hdr) {
-            const range = (typeof global.HEADER_COLLAPSE_RANGE === 'number' && global.HEADER_COLLAPSE_RANGE > 0) ? global.HEADER_COLLAPSE_RANGE : 48;
-            const p0 = Math.max(0, Math.min(1, (saved != null ? saved : 0) / range));
-            hdr.style.setProperty('--header-progress', String(p0));
-          }
-        } catch (e) { /* ignore */ }
-        // Wait for the newly-mounted view to enter layout before restoring.
-        // Double-rAF avoids the one-frame race with synchronous view rendering
-        // and the bottom-navigation/header geometry updates.
+        // Second pass after two frames: async views (for example the customer
+        // detail's watch reconcile) may repaint and reset scroll position.
+        // Re-apply only if it actually drifted, so this is a no-op normally.
         requestAnimationFrame(function () {
           requestAnimationFrame(function () {
             try {
-              window.scrollTo(0, saved);
+              if ((window.scrollY || window.pageYOffset || 0) !== saved) window.scrollTo(0, saved);
               saveActiveScroll(saved, false);
-              if (typeof global.updateHeaderCondensedState === 'function') global.updateHeaderCondensedState();
-            } catch (e) {}
+              syncHeaderToScroll();
+            } catch (e) { /* ignore */ }
           });
         });
-        lastCommittedHash = hash;
       }
     } finally {
       resolving = false;
