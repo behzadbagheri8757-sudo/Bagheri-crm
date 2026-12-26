@@ -1227,6 +1227,10 @@
 
   global.WATCH_REASON_OPTIONS = WATCH_REASON_OPTIONS;
   global.reconcileWatchLifecycle = reconcileWatchLifecycle;
+  global.getHeldWatchDecisions = function () {
+    return _allOccurrences().filter(r=>r.status!=="active" && r.suppression && !r.suppression.releasedAt)
+      .map(r=>({customerId:r.customerId,productId:r.productId,decision:r.suppression.type,followUpDate:r.suppression.followUpDate}));
+  };
   global.getActiveWatchOccurrences = getActiveWatchOccurrences;
   global.getWatchLifecycleSummary = getWatchLifecycleSummary;
   global.getPendingWatchFollowUps = getPendingWatchFollowUps;
